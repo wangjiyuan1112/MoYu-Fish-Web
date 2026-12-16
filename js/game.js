@@ -2613,6 +2613,66 @@
     }
   }
 
+  // 金色光晕和星尘只属于渲染层，鱼离缸后轨迹随对象一起释放。
+  const goldTrails = new WeakMap();
+  function drawLegend(f,x,y,w,h) {
+    const phase = t*1.65 + f.phase;
+    const pulse = .5 + .5*Math.sin(phase);
+    const rx = Math.max(7,w*.59), ry = Math.max(5,h*.63);
+    const size = clamp((rx+ry)/29,.56,1.12);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.globalAlpha = (1-.24*light.night) * (.8+.2*pulse);
+    ctx.save();
+    ctx.scale(rx,ry);
+    const halo = ctx.createRadialGradient(0,0,.25,0,0,1.68+.14*pulse);
+    halo.addColorStop(0,'#fff7abcb');
+    halo.addColorStop(.37,'#ffd76c87');
+    halo.addColorStop(.66,'#ffb74132');
+    halo.addColorStop(1,'#ffad3200');
+    ctx.fillStyle=halo;
+    ctx.fillRect(-2,-2,4,4);
+    ctx.restore();
+
+    // 细碎金光从实际尾鳍位置脱落，转身后仍沿来路消散。
+    if(!lowPower){
+      let trail=goldTrails.get(f);
+      if(!trail){trail=[];goldTrails.set(f,trail);}
+      while(trail.length && t-trail[0].born>=1.05) trail.shift();
+      const last=trail[trail.length-1];
+      const speed=Math.hypot(f.vx,f.vy);
+      if(speed>3 && (!last || t-last.born>clamp(2.2/speed,.075,.24))){
+        const tail=-f.facing*w*.4;
+        trail.push({x:x+tail*Math.cos(f.pitch||0),y:y+tail*Math.sin(f.pitch||0),
+          born:t,angle:t*13+f.phase});
+      }
+      for(const p of trail){
+        const u=(t-p.born)/1.05;
+        const dx=p.x-x+Math.sin(p.angle+u*3)*4*size;
+        const dy=p.y-y+(Math.cos(p.angle)*5-8*u)*size;
+        const d=(3.4+1.7*Math.sin(p.angle*4))*size*(1-u*u);
+        ctx.drawImage(ICONS.sparkle,dx-d/2,dy-d/2,d,d);
+      }
+    }
+
+    // 断开的光弧与四芒星绕鱼身缓慢旋转，留出上方的等级皇冠。
+    ctx.rotate(-.17);
+    for(let j=0;j<(lowPower?2:4);j++){
+      const a=phase*.68+j*Math.PI/2;
+      const r=1+.08*Math.sin(phase*2+j);
+      const sx=rx*r*Math.cos(a), sy=ry*r*Math.sin(a);
+      if(!lowPower && j%2===0){
+        const shine=ctx.createLinearGradient(rx*r*Math.cos(a-.92),ry*r*Math.sin(a-.92),sx,sy);
+        shine.addColorStop(0,'#ffca5500');shine.addColorStop(1,'#fff1a8');
+        ctx.beginPath();ctx.ellipse(0,0,rx*r,ry*r,0,a-.92,a);
+        ctx.strokeStyle=shine;ctx.lineWidth=.82*size;ctx.stroke();
+      }
+      const d=size*((j%2?3:6)+2*Math.sin(phase*2.5+j));
+      ctx.drawImage(ICONS.sparkle,sx-d/2,sy-d/2,d,d);
+    }
+    ctx.restore();
+  }
+
   function drawFishAll() {
     fishOrder = state.fish.slice().sort((a, b) => a.y - b.y);
     const hunted = new Set();
@@ -2655,6 +2715,10 @@
         continue;
       }
 
+      if (f.quality === 'legendary') {
+        if (f.coverTime > 0) goldTrails.delete(f);
+        else drawLegend(f,cxp,cyp,dw*Math.max(.55,f.yaw??1),dh);
+      }
       ctx.save();
       if (f.coverTime > 0) ctx.globalAlpha = 0.38;
       if (f.genes.color === '星辉') { ctx.shadowColor = '#51ffed'; ctx.shadowBlur = 9; }
@@ -2667,14 +2731,7 @@
       const topY = cyp - Math.ceil(dh / 2);
       fishTops.set(f, { x: cxp, topY });
       if (f.level >= 5 && isGrown(f)) drawCrown(cxp, topY - 5);
-      // 品质标识：传说金色闪光，史诗紫色小徽点
-      if (f.quality === 'legendary') {
-        const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 2.6 + f.phase));
-        ctx.save();
-        ctx.globalAlpha = tw;
-        ctx.drawImage(ICONS.sparkle, cxp + Math.floor(dw / 2) - 3, topY + 1, 7, 7);
-        ctx.restore();
-      } else if (f.quality === 'epic') {
+      if (f.quality === 'epic') {
         ctx.save();
         ctx.globalAlpha = 0.55 + 0.35 * Math.abs(Math.sin(t * 2.2 + f.phase));
         ctx.fillStyle = '#c89cff';
