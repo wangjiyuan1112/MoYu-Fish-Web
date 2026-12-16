@@ -113,28 +113,38 @@
     for(let i=0;i<7;i++)stroke('#ffbaa1',1.5,`M22 20L${6+i*5} ${5+Math.abs(3-i)*2}`);
     oval(22,19,20,5,'#793855');oval(22,15,6,6,'#ffecda');oval(20,13,2,2,'white');
   });
-  EXTRA.chest=make(28,22,({box,fill})=>{
-    box(1,1,26,20,4,'#462f2a');box(2,2,24,17,3,'#a84d28');
-    fill('#ffc750','M1 9H27V12H1ZM5 2H8V20H5ZM20 2H23V20H20Z');
-    box(11,8,6,7,1,'#fff29c');box(13,10,2,4,1,'#683621');
-  },3);
-  EXTRA.feeder=make(24,18,({box,oval})=>{
-    box(9,0,6,18,1,'#384e5b');box(1,2,22,13,4,'#d3c4a3');box(3,4,18,8,2,'#174554');
-    for(let i=0;i<3;i++)oval(6+3*i,9,1.3,1.3,'#ffc670');oval(17,7,1.5,1.5,'#94f78e');
-  },3);
-  for(const [key,d] of [['coin',11],['coinBig',13]]){
-    ICONS[key]=make(d,d,({oval,box})=>{
-      oval(d/2,d/2,d/2,d/2,'#ac6123');oval(d/2,d/2-.55,d/2-1,d/2-1,'#ffc437');
-      oval(d*.36,d*.27,d*.18,d*.11,'#fff7bd');box(d*.43,d*.3,1.5,d*.42,.5,'#cb8321');
-    });
-  }
-  ICONS.food=make(14,13,({fill,stroke,oval})=>{
-    stroke('#a94a31',5,'M4 8Q6 1 11 5');stroke('#ff955f',3,'M4 7Q6 0 11 4');
-    fill('#d6633c','M5 8L0 6 1 12Z');oval(11,4,.9,.9,'#412933');
-  });
+  EXTRA.chest=make(28,22,({box,fill,stroke,oval})=>{
+    box(1,1,26,20,4,'#452d2b');box(2,2,24,17,3,'#a24e2e');
+    fill('#d88241','M2 8V6Q2 2 7 2H21Q26 2 26 7L19 5 11 6Z');
+    stroke('#763e2d',.8,'M3 15H25M6 5H17');
+    fill('#ecaa47','M1 9H27V12H1ZM5 2H8V20H5ZM20 2H23V20H20Z');
+    stroke('#ffe39a',.9,'M1 9H27M5 3V18M20 3V18');
+    fill('#fff0ad','M14 6L19 11 14 17 9 11Z');
+    fill('#236563','M14 8L17 11 14 15 11 11Z');
+    oval(13,10.5,1,.8,'#9ff7cb');
+  },4);
+  EXTRA.feeder=make(24,18,({box,oval,fill,stroke})=>{
+    box(9,0,6,18,1,'#443128');box(10,1,4,16,1,'#b88648');
+    box(.6,2,22.8,13.8,4,'#523927');box(1,2,22,13,4,'#d49a4b');
+    box(2,2.5,20,11,3,'#ffe09b');box(3,4,18,8.5,2,'#153e42');
+    fill('#286468','M4 5H19L13 7 4 9Z');
+    stroke('#fff3c6',.65,'M4 2.8H19M4 13H20');
+    for(let i=0;i<3;i++){
+      oval(6+3*i,9,1.28,1.28,'#eb9544');oval(5.7+3*i,8.6,.75,.6,'#ffedac');
+    }
+    oval(17,7,2,2,'#bf9858');oval(17,7,1.5,1.5,'#68ebc8');oval(16.6,6.5,.7,.55,'#fffce4');
+  },4);
   ICONS.pellet=make(7,7,({oval})=>{oval(3,3,3,3,'#ac532a');oval(3,2,2,1.6,'#ffe180');});
-  ICONS.heart=make(12,12,({fill})=>fill('#ff7281','M6 11Q-4 4 2 1Q5 0 6 3Q8 -1 11 2Q14 5 6 11'),2);
-  ICONS.sparkle=make(9,9,({fill})=>fill('#fff4b4','M4.5 0L6 3 9 4.5 6 6 4.5 9 3 6 0 4.5 3 3Z'),2);
+  ICONS.heart=make(12,12,({fill,stroke})=>{
+    fill('#9e3f41','M6 12Q-4 4 2 1Q5 0 6 3Q8 -1 11 2Q14 5 6 12');
+    fill('#ff7770','M6 10.6Q-3 4 2 1Q5 0 6 3Q8 0 11 2Q13 5 6 10.6');
+    fill('#e14e53','M1.5 6L8 6 11.3 3.5 8.8 8 6 10.6Z');
+    stroke('#ffe3b4',1.1,'M2 4Q2 2.3 3.8 2.4');
+  },3);
+  ICONS.sparkle=make(9,9,({fill})=>{
+    fill('#faae47','M4.5 0L6 3 9 4.5 6 6 4.5 9 3 6 0 4.5 3 3Z');
+    fill('#fff9c7','M4.5 0L5.1 4 9 4.5 5.1 5 4.5 9 3.9 5 0 4.5 3.9 4Z');
+  },3);
   ICONS.bubble=make(12,12,({oval,stroke})=>{
     oval(6,6,5,5,'#a4f4ff44');stroke('#d9fdffbb',.75,'M1 6a5 5 0 1 0 10 0a5 5 0 1 0 -10 0');
     oval(4,3,1.4,.9,'#fff');

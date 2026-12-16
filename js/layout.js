@@ -73,8 +73,8 @@ window.AQLayout = (() => {
       const before = JSON.stringify(state().layouts), index = state().layoutIndex;
       let selected = keys[0], snap = false, drag = null, buttons = [];
       function button(label,x,y,w,action,active=false) {
-        rect(x,y,w,23,active?'#ffd773':'#11465a',3);
-        text(label,x+w/2,y+5,{align:'center',color:active?'#072332':'#e8fafa',shadow:false});
+        window.AQCraft.button(ctx,x,y,w,23,active,false);
+        text(label,x+w/2,y+5,{align:'center',color:active?'#432a19':'#fff2d7',shadow:false});
         buttons.push({x,y,w,action});
       }
       function render() {
@@ -85,7 +85,7 @@ window.AQLayout = (() => {
         ctx.setLineDash([4,2]);ctx.strokeRect(r.x,r.y,r.w*r.scale,r.h*r.scale);
         ctx.restore();
         if (drag) return;
-        rect(10,28,460,29,'#051f30',3);rect(10,243,460,27,'#051f30',3);
+        rect(10,28,460,29,'#09282e',3);rect(10,243,460,27,'#09282e',3);
         const cycle = step => {selected = keys[(keys.indexOf(selected)+keys.length+step)%keys.length];};
         const resize = by => {
           const scale = clamp(Math.round((r.scale+by)*100)/100,0.55,1.6);

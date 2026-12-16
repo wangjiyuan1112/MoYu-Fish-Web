@@ -137,5 +137,9 @@ window.AQSprites = (() => {
     fish.frames=frames(false);
     if(id==='puffer')fish.puff=frames(true);
   }
+  // 统一缩放前先给掠食鱼保留体型差异。这里只影响显示与命中，不改变捕食等级。
+  FISH.lionfish.displayScale=1.42;
+  FISH.eel.displayScale=1.31;
+  FISH.sunfish.displayScale=1.48;
   return {FISH,cycle,newCanvas,clamp};
 })();

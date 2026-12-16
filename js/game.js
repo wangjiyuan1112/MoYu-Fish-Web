@@ -56,7 +56,7 @@
   const MERMAID_CHANCE = 0.01;     // 同种繁殖产出传说美人鱼的概率
   const BREED_DURATION = 12;       // 同种成鱼自动配对后的孕育时长（有孵化特效）
   const GROW_SECONDS = 60;         // 鱼宝宝从鱼苗长成成鱼需要 1 分钟
-  const CREATURE_SCALE = 2 / 3; // 仅缩放缸内生物，保留原有觅食和繁殖距离。
+  const CREATURE_SCALE = (2 / 3) ** 2; // 仅缩放缸内生物，保留原有觅食和繁殖距离。
   const FISH_SCALE = 0.8;          // 所有鱼的整体体型系数（1 = 原大小）
   const PREDATION_CHANCE = 0.22;   // 大型掠食鱼每次打量小鱼的出手概率
   const HUNT_CHECK_INTERVAL = 1.5; // 掠食判定间隔（秒）
@@ -71,6 +71,7 @@
   };
   const QUALITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
   const SP = window.AQSprites;
+  const craft = window.AQCraft;
   const WORLD = window.AQWorld;
   const ICONS = SP.ICONS;
   const DECOR_SPR = SP.DECOR;
@@ -103,9 +104,10 @@
     lionfish: { id: 'lionfish', name: '狮子鱼', price: 86, coin: 3, interval: 21, speed: 18, yMin: 80, yMax: 186, bobRate: 1.7, bobAmp: 1.0, rate: 4.2, size: 3, predator: true, desc: '会追猎吞掉小很多的鱼；点它一下可吓停追猎。', names: ['狮狮', '条纹', '毒刺', '王者'] },
     eel: { id: 'eel', name: '电鳗', price: 176, coin: 5, interval: 24, speed: 19, yMin: 96, yMax: 188, bobRate: 2.6, bobAmp: 1.8, rate: 3.4, size: 3, predator: true, desc: '会追猎吞掉体型很小的鱼；点它一下可吓停追猎。', names: ['电电', '闪电', '长条', '滋滋'] },
     sunfish: { id: 'sunfish', name: '翻车鱼', price: 238, coin: 6, interval: 26, speed: 11, yMin: 112, yMax: 186, bobRate: 1.2, bobAmp: 1.6, rate: 2.4, size: 5, predator: true, desc: '会一口吞下小鱼的巨型呆萌大鱼；点它一下可吓停追猎。', names: ['圆圆', '呆呆', '大饼', '翻翻'] },
+    betta: { id: 'betta', name: '斗鱼', price: 500, coin: 8, interval: 24, speed: 17, yMin: 71, yMax: 179, bobRate: 1.55, bobAmp: 1.5, rate: 2.65, size: 2, desc: '孔雀蓝的鳞片，绯红的半月长尾。小心和翻车鱼混养。', names: ['流霞', '绯羽', '绫波', '丹青'] },
     mermaid: { id: 'mermaid', name: '美人鱼', price: 220, coin: 6, interval: 12, speed: 13, yMin: 76, yMax: 176, bobRate: 1.5, bobAmp: 2.2, rate: 3.4, size: 2, inedible: true, secret: true, desc: '传说品质的海底歌姬，只在同种小鱼自动配对时以 1% 概率诞生。', names: ['汐汐', '珍珠', '月歌', '海莉'] },
   };
-  const SPECIES_ORDER = ['clown', 'blue', 'yellow', 'butterfly', 'puffer', 'angel', 'seahorse', 'jelly', 'mandarin', 'parrot', 'lantern', 'ray', 'lionfish', 'eel', 'sunfish'];
+  const SPECIES_ORDER = ['clown', 'blue', 'yellow', 'butterfly', 'puffer', 'angel', 'seahorse', 'jelly', 'mandarin', 'parrot', 'lantern', 'ray', 'lionfish', 'eel', 'sunfish', 'betta'];
   const SHOP_SPECIES = SPECIES_ORDER; // 美人鱼不可购买，只通过繁殖获得
   const PREDATOR_IDS = SPECIES_ORDER.filter((id) => SPECIES[id].predator);
 
@@ -177,6 +179,7 @@
   const huntStats = { started: 0, eaten: 0, births: 0, breedingStarted: 0, joyStarted: 0, heartSwims: 0 };
 
   let pellets = [];
+  const wallet = { x: 96, y: 13.5, flightTime: 0.62 };
   let fxCoins = [];
   let particles = [];
   let floats = [];
@@ -968,20 +971,6 @@
     ctx.restore();
   }
 
-  // 面板色调
-  function shadeColor(hex, amt) {
-    if (typeof hex !== 'string' || hex[0] !== '#' || (hex.length !== 7 && hex.length !== 4)) return hex;
-    let h = hex.slice(1);
-    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-    const n = parseInt(h, 16);
-    const to = amt >= 0 ? 255 : 0;
-    const k = Math.abs(amt);
-    const r = Math.round(((n >> 16) & 255) * (1 - k) + to * k);
-    const g = Math.round(((n >> 8) & 255) * (1 - k) + to * k);
-    const b = Math.round((n & 255) * (1 - k) + to * k);
-    return `rgb(${r},${g},${b})`;
-  }
-
   function pxRect(x, y, w, h, color, cut = 0) {
     x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
     if (w <= 0 || h <= 0) return;
@@ -993,36 +982,8 @@
     ctx.fill();
   }
 
-  function panel(x, y, w, h, opt = {}) {
-    const fill = opt.fill || '#0b2a3b';
-    const border = opt.border || '#05111d';
-    const cut = opt.cut ?? 3;
-    const shadow = opt.shadow !== false;
-    // 圆润玻璃卡片 + 柔和投影 + 纵向渐变
-    const r = Math.min(w / 2, h / 2, Math.max(6, cut * 2.2));
-    if (shadow) {
-      ctx.save();
-      ctx.shadowColor = 'rgba(2,8,18,0.50)';
-      ctx.shadowBlur = 16;
-      ctx.shadowOffsetY = 5;
-      ctx.fillStyle = border;
-      ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
-      ctx.restore();
-    } else {
-      ctx.fillStyle = border;
-      ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
-    }
-    const g = ctx.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, shadeColor(fill, 0.13));
-    g.addColorStop(0.45, fill);
-    g.addColorStop(1, shadeColor(fill, -0.14));
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.roundRect(x + 1.6, y + 1.6, w - 3.2, h - 3.2, Math.max(0, r - 1.6)); ctx.fill();
-    if (opt.hi !== false) {
-      ctx.strokeStyle = 'rgba(180,240,255,0.16)';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.roundRect(x + 2.6, y + 2.6, w - 5.2, h - 5.2, Math.max(0, r - 2.4)); ctx.stroke();
-    }
+  function panel(x,y,w,h,opt) {
+    craft.panel(ctx,x,y,w,h,opt);
   }
 
   // ------------------------------------------------------------------
@@ -1061,7 +1022,7 @@
 
   function fishInset(f) {
     const sp=SP.FISH[f.species];
-    return sp.w * Math.max(1,fishDrawScale(f)) + 4;
+    return sp.w * fishDrawScale(f) + 5;
   }
 
   function hitFishAt(x, y) {
@@ -1070,11 +1031,11 @@
       const sp = SP.FISH[f.species];
       const puff = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
       const g = fishDrawScale(f);
-      const hw = (puff ? 32 : sp.w) * 0.95 * g * (f.dead?1:Math.max(.56,f.yaw??1));
-      const hh = (puff ? 32 : sp.h) * 0.82 * g;
+      const hw = (puff ? 32 : sp.w) * 1.02 * g * (f.dead?1:Math.max(.56,f.yaw??1));
+      const hh = (puff ? 32 : sp.h) * 0.92 * g;
       const bob = f.dead ? 0 : fishBob(f) * g;
       const dx = (x - f.x) / Math.max(8, hw);
-      const dy = (y - (f.y + bob)) / Math.max(8, hh);
+      const dy = (y - (f.y + bob)) / Math.max(9, hh);
       if (dx * dx + dy * dy <= 1) return f;
     }
     return null;
@@ -1245,16 +1206,14 @@
           c.sy = c.y;
         }
       } else {
-        const dur = 0.62;
-        const u = clamp(c.t / dur, 0, 1);
+        const u = clamp(c.t / wallet.flightTime, 0, 1);
         const e = u * u * (3 - 2 * u);
-        c.x = c.sx + (15 - c.sx) * e;
-        c.y = c.sy + (15 - c.sy) * e - Math.sin(u * Math.PI) * (10 + (c.phase % 7));
+        c.x = c.sx + (wallet.x - c.sx) * e;
+        c.y = c.sy + (wallet.y - c.sy) * e - Math.sin(u * Math.PI) * Math.min(12, (c.sy-wallet.y)*.15);
         if (u >= 1) {
           c.dead = true;
           ui.coinPulse = 1;
           if (t - coinSfxAt > 0.09) { AUDIO.sfx('coin'); coinSfxAt = t; }
-          spawnSparkles(16, 15, 3, 7);
         }
       }
       if (!c.dead) fxCoins[w++] = c;
@@ -1470,7 +1429,7 @@
   /** 死鱼：肚皮朝上慢慢浮到水面附近，随水轻漂 */
   function updateDeadFish(f, dt) {
     f.deadT += dt;
-    const halfW = SP.FISH[f.species].w + 6;
+    const halfW = fishInset(f) + 2;
     const minX = TANK_VIEW.x + halfW, maxX = TANK_VIEW.x + TANK_VIEW.w - halfW;
     const deads = state.fish.filter((o) => o.dead);
     if (deads.length >= 2) {
@@ -1522,7 +1481,7 @@
     addFloat(f.x, f.y - 28, '长大了!', '#9ff0b9');
     spawnSparkles(f.x, f.y - 6, 8, 18, { size: pick([7, 9]) });
     for (let i = 0; i < 2; i++) spawnHeart(f.x + rnd(-8, 8), f.y - 14 - i * 4, { size: 9 });
-    addToast(`${f.nickname}（${def.name}）长大了！现在可以出售或配对繁殖啦`, 2.6);
+    addToast(`${f.nickname}（${def.name}）长大了！现在可以${def.secret ? '出售' : '出售或配对繁殖'}啦`, 2.6);
     AUDIO.sfx('levelup');
     markDirty();
   }
@@ -1636,7 +1595,7 @@
       if (!j) { f.state = 'wander'; f.retarget = 0; }
       else {
         const c = joyCenter();
-        const hw = SP.FISH[f.species].w + 4;
+        const hw = fishInset(f);
         let tcx = j.cx, tcy = j.cy;
         if (c) { tcx = c.x; tcy = c.y; }
         // 圆心夹在缸内：整圈都不会游出玻璃
@@ -1768,9 +1727,9 @@
       if ((f.state === 'hunt' && f.huntTarget === o) || (fleeing && o === hunter)) continue;
       const ox = f.x - o.x;
       const oy = f.y - o.y;
-      const span = SP.FISH[f.species].w * growthFactor(f) + SP.FISH[o.species].w * growthFactor(o);
-      const nx = ox / clamp(span*0.95, 22, 72);
-      const ny = oy / clamp(span*0.6, 16, 40);
+      const span = SP.FISH[f.species].w * fishDrawScale(f) + SP.FISH[o.species].w * fishDrawScale(o);
+      const nx = ox / clamp(span*1.35, 22, 72);
+      const ny = oy / clamp(span*.86, 16, 40);
       const d2 = nx * nx + ny * ny;
       if (d2 < 1 && d2 > 0.0001) {
         const d = Math.sqrt(d2);
@@ -1798,7 +1757,7 @@
     if (f.state === 'wander' && !fleeing) {
       // 顺势滑行并提前绕开玻璃，近目标缓行。主动觅食、躲避和巡游不受影响。
       const phase=t*def.bobRate+f.phase;
-      const coast=.86+.17*Math.sin(phase*.74);
+      const coast=f.species==='betta' ? .77+.27*Math.sin(phase*.91) : .86+.17*Math.sin(phase*.74);
       const approach=clamp(len/38,.48,1);
       const vertical=f.species==='seahorse'||f.species==='jelly';
       const arc=Math.sin(phase*.51)*Math.min(1,len/45);
@@ -2064,7 +2023,7 @@
 
   function chooseWanderTarget(f, def) {
     // 默认闲游范围略收进玻璃壁，鱼身不会贴着木框
-    const inset = SP.FISH[f.species].w + 12;
+    const inset = fishInset(f) + 9;
     let xMin = TANK_VIEW.x + inset, xMax = TANK_VIEW.x + TANK_VIEW.w - inset, yMin = Math.max(def.yMin, TANK_VIEW.y + 22), yMax = def.yMax;
     if (f.species === 'ray') {
       xMin = 70; xMax = W - 70; yMin = Math.max(def.yMin, 160); yMax = def.yMax + 4;
@@ -2882,19 +2841,24 @@
     ctx.restore();
   }
 
+  function drawCoin(x,y,d=11) {
+    ctx.drawImage(craft.coin,x,y,d,d);
+  }
+
   function drawFxCoins() {
-    for (const c of fxCoins) {
-      const x = Math.round(c.x), y = Math.round(c.y);
-      // 金币周围的一圈微光
+    for(const c of fxCoins){
+      const flight=c.mode==='home'?Math.min(1,c.t/wallet.flightTime):0;
+      const size=14-3*flight;
+      const turn=1-.57*Math.sin(2*Math.PI*flight)**2;
       ctx.save();
-      ctx.globalAlpha = 0.22;
-      ctx.fillStyle = '#ffe36a';
-      ctx.beginPath(); ctx.arc(x, y, 8 + Math.sin(t * 8 + c.phase) * 1.2, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(c.x,c.y);
+      ctx.globalAlpha=.19*(1-flight);
+      ctx.fillStyle='#ffdc74';
+      ctx.beginPath();ctx.arc(0,0,9+Math.sin(t*8+c.phase)*.8,0,Math.PI*2);ctx.fill();
+      ctx.globalAlpha=1;
+      ctx.scale(turn,1);
+      drawCoin(-size/2,-size/2,size);
       ctx.restore();
-      ctx.drawImage(ICONS.coinBig, x - 6, y - 6);
-      if (c.value > 1) {
-        txt('+' + c.value, x + 7, y - 12, { size: 12, color: '#ffe36a' });
-      }
     }
   }
 
@@ -2931,7 +2895,6 @@
     WORLD.drawLighting(ctx, light, t);
     drawNightGlow();
     drawParticles();
-    drawFxCoins();
     layoutAndDrawLabels();
     drawFloats();
     ctx.restore();
@@ -2946,34 +2909,29 @@
 
   function drawHudButton(id, x, y, w, h, renderer) {
     const hov = ui.hover === id;
-    pxRect(x, y, w, h, '#04101b', 2);
-    pxRect(x + 1, y + 1, w - 2, h - 2, hov ? '#1d5067' : '#0f3145', 1);
-    ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    ctx.fillRect(x + 3, y + 1, w - 6, 1);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(x + 3, y + h - 2, w - 6, 1);
+    craft.button(ctx,x,y,w,h,false,hov);
     renderer(hov);
     addHot(id, x, y, w, h);
   }
 
   function drawHUD() {
     ctx.save();
-    WORLD.drawTrim(ctx);
+    craft.trim(ctx,tankStyle().id);
     const ink={color:'#402c20',shadow:false};
-    ctx.drawImage(ICONS.coin,92,8);
-    txt(fmtNum(state.coins),108,8,ink);
-    ctx.drawImage(ICONS.food,154,7);
-    txt(state.food+'/'+state.foodMax,173,8,ink);
+    const d=14+2.5*ui.coinPulse;
+    drawCoin(wallet.x-d/2,wallet.y-d/2,d);
+    txt(fmtNum(state.coins),107,8,ink);
+    ctx.drawImage(craft.food,156,6,17,14);
+    txt(state.food+'/'+state.foodMax,175,8,ink);
     for(const [id,a,width] of [['hud:shop',384,42],['hud:sound',429,21],['hud:menu',453,22]]){
-      ctx.beginPath(); ctx.roundRect(a,5,width,17,3);
-      if(ui.hover===id){ctx.fillStyle='#ffefb8';ctx.fill();}
-      if(id==='hud:shop')ctx.stroke();
+      craft.button(ctx,a,4,width,19,id==='hud:shop',ui.hover===id);
       addHot(id,a,4,width,21);
     }
-    txt('商店',393,8,ink);
-    txt(state.muted?'×':'♪',435,7,ink);
+    txt('商店',405,8,{...ink,align:'center'});
+    craft.sound(ctx,439,13.5,state.muted);
+    ctx.fillStyle='#ffecc1';
     for(const a of [459,464,469]){
-      ctx.beginPath();ctx.arc(a,14,1.35,0,Math.PI*2);ctx.fillStyle='#432f23';ctx.fill();
+      ctx.beginPath();ctx.arc(a,13.5,1.35,0,Math.PI*2);ctx.fill();
     }
     ctx.restore();
     // 顶部按钮的悬停说明
@@ -2993,13 +2951,9 @@
     const x = clamp(Math.round(cx - w / 2), 4, W - w - 4);
     ctx.save();
     ctx.globalAlpha *= alpha;
-    pxRect(x + 2, y + 2, w, h, 'rgba(2,8,18,0.35)', 2);
-    pxRect(x, y, w, h, opt.border || 'rgba(5,17,29,0.96)', 2);
-    pxRect(x + 1, y + 1, w - 2, h - 2, opt.fill || 'rgba(9,34,53,0.94)', 1);
-    if (!opt.noTopLine) {
-      ctx.fillStyle = 'rgba(165,235,248,0.2)';
-      ctx.fillRect(x + 3, y + 1, w - 6, 1);
-    }
+    craft.box(ctx,x+1,y+1,w,h,4,'#081f254f');
+    craft.box(ctx,x,y,w,h,4,craft.brass);
+    craft.box(ctx,x+.8,y+.8,w-1.6,h-1.6,3.3,craft.deep);
     txt(text, x + w / 2, y + 4, { align: 'center', color: opt.color || '#eef7f7', size, shadow: true });
     ctx.restore();
     return { x, y, w, h };
@@ -3016,11 +2970,11 @@
       const a = 0.88 + 0.08 * Math.sin(t * 3);
       ctx.save();
       ctx.globalAlpha = a;
-      pxRect(x + 2, y + 2, w, 21, 'rgba(2,8,18,0.32)', 2);
-      pxRect(x, y, w, 21, 'rgba(74,56,24,0.95)', 2);
-      pxRect(x + 1, y + 1, w - 2, 19, '#12324a', 1);
-      ctx.drawImage(ICONS.sparkle, x + 9, y + 7, 7, 7);
-      txt(text, x + 22, y + 5, { color: '#ffe9a8', shadow: true });
+      craft.box(ctx,x,y,w,21,4,craft.brass);
+      craft.box(ctx,x+.9,y+.9,w-1.8,19.2,3.2,craft.deep);
+      craft.gem(ctx,x+10,y+10.5,3);
+      craft.gem(ctx,x+w-10,y+10.5,3);
+      txt(text,x+w/2,y+5,{align:'center',color:'#ffe7b0',shadow:false});
       ctx.restore();
     }
 
@@ -3072,7 +3026,7 @@
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
     panel(x, y, w, h, { fill: '#082334', border: '#04101a', cut: 4, shadow: true });
-    pxRect(x + 4, y + 4, w - 8, 34, '#0e3b4b', 2);
+    pxRect(x + 4, y + 4, w - 8, 34, '#1e5051', 2);
     txt(f.nickname, x + 12, y + 9, { size: 24, color: '#ffe9a8' });
     txt([habitat.describe(f), f.genes.temper, q.name, def.name].filter(Boolean).join('·'), x+w-12,y+16,{size:13,align:'right',color:q.color});
     const grown = isGrown(f);
@@ -3099,7 +3053,7 @@
       txt(`${growthStage(f)} · 还剩 ${fmtLeft(GROW_SECONDS - f.grow)}`, x + w - 14, y + 118, { size: 15, align: 'right', color: '#bfeaff' });
     } else {
       txt('出售价', x + 14, y + 118, { size: 15, color: '#8fb4c0' });
-      ctx.drawImage(ICONS.coin, x + w - 78, y + 120);
+      drawCoin(x + w - 78, y + 120);
       txt(`+${sellPrice(f)}`, x + w - 64, y + 118, { size: 15, color: '#ffe36a' });
     }
     // 底部提示
@@ -3172,7 +3126,7 @@
       txt(q.name, x + 8, y + 20, { color: q.color });
       const qw = Math.ceil(measureText(q.name));
       txt('· ' + def.name, x + 8 + qw + 4, y + 20, { color: '#9fc6d2' });
-      ctx.drawImage(ICONS.coin, x + w - 52, y + 21);
+      drawCoin(x + w - 52, y + 21);
       txt(`+${coinValue(f)}/${Math.round(coinInterval(f))}s`, x + w - 8, y + 20, { align: 'right', color: '#ffe36a' });
       txt('饱食', x + 8, y + 38, { color: '#bcdbe2' });
       const bx = x + 37, by = y + 41, bw = 48, bh = 6;
@@ -3190,7 +3144,7 @@
       txt(fmtLeft(left), x + w - 8, y + 53, { align: 'right', color: left < 300 ? '#ff8c7a' : left < 1800 ? '#ffd15a' : '#e4f2f3' });
       // 出售价（品质越高越值钱）
       txt('出售价', x + 8, y + 67, { color: '#8fb4c0' });
-      ctx.drawImage(ICONS.coin, x + w - 48, y + 68);
+      drawCoin(x + w - 48, y + 68);
       txt(`+${sellPrice(f)}`, x + w - 8, y + 67, { align: 'right', color: '#ffe36a' });
     } else if (ui.hoverTurtle) {
       drawPill('海龟爷爷 · 点我打招呼', Math.round(turtle.x), Math.max(34, Math.round(turtle.y) - 44));
@@ -3208,7 +3162,7 @@
     '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
     '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
     '掠食鱼会追猎吞小鱼，点它一下能吓停；河豚、水母、美人鱼不可吞。',
-    '商店有 15 种鱼、12 件造景（可收起）、4 款鱼缸、自动喂食器；夜里每小时飘来一只宝箱。',
+    '商店有 16 种鱼、12 件造景（可收起）、4 款鱼缸、自动喂食器；夜里每小时飘来一只宝箱。',
   ];
   // 网页分享版：没有托盘 / 拖拽，换成浏览器里成立的说明
   const HELP_ITEMS_WEB = [
@@ -3217,7 +3171,7 @@
     '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
     '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
     '掠食鱼会追猎吞小鱼，点它一下能吓停；河豚、水母、美人鱼不可吞。',
-    '商店有 15 种鱼、12 件造景（可收起）、4 款鱼缸、自动喂食器；夜里每小时飘来一只宝箱；右键或「⋯」开菜单。',
+    '商店有 16 种鱼、12 件造景（可收起）、4 款鱼缸、自动喂食器；夜里每小时飘来一只宝箱；右键或「⋯」开菜单。',
   ];
   function helpItems() { return isDesktop ? HELP_ITEMS : HELP_ITEMS_WEB; }
 
@@ -3249,7 +3203,7 @@
     const { x, y, w, h } = HELP;
     addHot('modal:backdrop', 0, 0, W, H); // 先登记遮罩，关闭按钮等子元素才能被优先命中
     panel(x, y, w, h, { fill: '#082536', border: '#04111c', cut: 4 });
-    pxRect(x + 4, y + 4, w - 8, 30, '#0e3b4b', 2);
+    pxRect(x + 4, y + 4, w - 8, 30, '#1e5051', 2);
     txt('怎么玩', x + 14, y + 11, { size: 24, color: '#ffe7a8' });
     drawHudButton('modal:close', x + w - 28, y + 10, 20, 20, () => drawCloseIcon(x + w - 18, y + 20));
 
@@ -3310,15 +3264,8 @@
   function drawTab(id, x, y, w, label, active) {
     const h = 20;
     const hov = ui.hover === id;
-    pxRect(x, y, w, 20, '#04101b', 2);
-    pxRect(x + 1, y + 1, w - 2, 18, active ? '#f1bc3d' : hov ? '#1c4c63' : '#0f3044', 1);
-    if (active) {
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ctx.fillRect(x + 3, y + 1, w - 6, 1);
-      txt(label, x + w / 2, y + 4, { align: 'center', color: '#2a1908', shadow: false });
-    } else {
-      txt(label, x + w / 2, y + 4, { align: 'center', color: hov ? '#ffffff' : '#cfe4e8' });
-    }
+    craft.button(ctx,x,y,w,h,active,hov);
+    txt(label,x+w/2,y+4,{align:'center',color:active?'#39251a':'#f5e8cb',shadow:false});
     addHot(id, x, y, w, h);
   }
 
@@ -3327,19 +3274,8 @@
     return { x: SHOP.x + 12 + col * 83, y: y0 + row * 54, w: 79, h: 51 };
   }
 
-  function cardFrame(x, y, w, h, hov) {
-    pxRect(x, y, w, h, '#05131f', 2);
-    pxRect(x + 1, y + 1, w - 2, h - 2, hov ? '#1a4c62' : '#103449', 1);
-    if (hov) {
-      ctx.fillStyle = 'rgba(255,226,150,0.9)';
-      ctx.fillRect(x + 2, y + 1, w - 4, 1);
-      ctx.fillRect(x + 2, y + h - 2, w - 4, 1);
-      ctx.fillRect(x + 1, y + 2, 1, h - 4);
-      ctx.fillRect(x + w - 2, y + 2, 1, h - 4);
-    } else {
-      ctx.fillStyle = 'rgba(160,220,240,0.08)';
-      ctx.fillRect(x + 3, y + 1, w - 6, 1);
-    }
+  function cardFrame(x,y,w,h,hov) {
+    craft.card(ctx,x,y,w,h,hov);
   }
 
   function cardGlow(cx, cy, r, hov) {
@@ -3354,55 +3290,43 @@
     const priceStr = String(price);
     const total = 11 + 3 + Math.ceil(measureText(priceStr));
     const sx = Math.round(x - total / 2);
-    ctx.drawImage(ICONS.coin, sx, cy + 1);
+    drawCoin(sx, cy + 1);
     txt(priceStr, sx + 14, cy, { color: affordable ? '#ffe36a' : '#ff9d8c' });
   }
 
-  function drawShopCard(id, idx, y0, kind, def, preview, affordable, owned) {
-    const r = cardRect(idx, y0);
-    const { x, y, w, h } = r;
-    const hov = ui.hover === id;
-    cardFrame(x, y, w, h, hov);
-    // 紧凑预览图（放在卡片上半部）
-    const sc = Math.min(1.0, 21 / preview.h, 62 / preview.w);
-    const dw = Math.max(1, Math.round(preview.w * sc));
-    const dh = Math.max(1, Math.round(preview.h * sc));
-    const px = Math.round(x + (w - dw) / 2);
-    const py = Math.round(y + 1 + (22 - dh) / 2);
-    cardGlow(x + w / 2, y + 12, 17, hov);
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(preview.sprite, px, py, dw, dh);
-    ctx.restore();
+  function fishCardRect(idx) {
+    return {x:SHOP.x+11+idx%4*104,y:SHOP.y+62+Math.floor(idx/4)*40,w:101,h:37};
+  }
 
-    // 掠食鱼醒目标识：买之前一眼看出它会追猎吞小鱼
-    if (def.predator) {
-      const bw = Math.max(26, Math.ceil(measureText('掠食')) + 4);
-      pxRect(x + 2, y + 2, bw, 14, '#2b0808', 1);
-      pxRect(x + 3, y + 3, bw - 2, 12, '#6b1c1c', 0);
-      txt('掠食', x + 2 + bw / 2, y + 2, { align: 'center', color: '#ffd3c4', shadow: false });
+  function drawShopCard(idx,key) {
+    const id='buy:'+key;
+    const def=SPECIES[key],sp=SP.FISH[key],owned=speciesCount(key);
+    const {x,y,w,h}=fishCardRect(idx);
+    const hov=ui.hover===id;
+    const special=key==='betta';
+    craft.card(ctx,x,y,w,h,hov,special);
+    const sc=Math.min(40/sp.w,(def.predator?20:29)/sp.h);
+    const dw=sp.w*sc,dh=sp.h*sc;
+    const cy=y+(def.predator?12:18);
+    const phase=(t*def.rate*.147+idx*.37)%1;
+    cardGlow(x+22,cy,14,hov);
+    ctx.drawImage(sp.frames[Math.floor(phase*sp.frames.length)],x+22-dw/2,cy-dh/2,dw,dh);
+    if(def.predator){
+      craft.box(ctx,x+6,y+23,32,11,2,'#79382d');
+      txt('掠食',x+22,y+23.5,{size:10,align:'center',color:'#ffe0bc',shadow:false});
     }
-    if (owned > 0) {
-      const badge = `×${owned}`;
-      txt(badge, x + w - 4, y + 2, { align: 'right', color: '#ffe08a' });
-    }
-    txt(def.name, x + w / 2, y + 23, { align: 'center', color: hov ? '#fff5d6' : '#e2f1f4' });
-
-    if (breedingFor(def.id) && owned >= SPECIES_CAP - 1) {
-      txt('宝宝已预留', x + w / 2, y + 36, { align: 'center', color: '#ffb3cf' });
-    } else if (owned >= SPECIES_CAP) {
-      txt(`已满 ${SPECIES_CAP}/${SPECIES_CAP}`, x + w / 2, y + 36, { align: 'center', color: '#8fa9b5', shadow: false });
-    } else if (deadFishCount() > 0) {
-      txt('先捞死鱼', x + w / 2, y + 36, { align: 'center', color: '#ff9d8c', shadow: false });
-    } else if (fishCount() + breedings.length >= FISH_CAP) {
-      txt('鱼缸已满', x + w / 2, y + 36, { align: 'center', color: '#ff9d8c', shadow: false });
-    } else {
-      // 左下：售价；右下：吐币速度（+每次枚数/间隔秒），买之前就能比较收益
-      ctx.drawImage(ICONS.coin, x + 5, y + 37);
-      txt(String(def.price), x + 18, y + 36, { color: affordable ? '#ffe36a' : '#ff9d8c', shadow: false });
-      txt(`+${def.coin}/${def.interval}s`, x + w - 4, y + 36, { align: 'right', color: def.predator ? '#ffb3a6' : '#8fd8f0', shadow: false });
-    }
-    addHot(id, x, y, w, h);
+    const name=owned?def.name+' ×'+owned:def.name;
+    txt(name,x+45,y+2,{size:Math.min(12,Math.floor(51*12/measureText(name,12))),color:special?'#ffe29d':'#fff1d3',shadow:false});
+    drawCoin(x+45,y+15,10);
+    txt(String(def.price),x+58,y+14,{size:11,color:state.coins>=def.price?'#ffdc7b':'#ffab8e',shadow:false});
+    let status='+'+def.coin+'/'+def.interval+'s';
+    const limit=owned+Number(!!breedingFor(key))>=SPECIES_CAP;
+    const blocked=deadFishCount()>0||fishCount()+breedings.length>=FISH_CAP||limit;
+    if(deadFishCount())status='先捞死鱼';
+    else if(limit)status=owned>=SPECIES_CAP?'同种已满':'鱼苗预留';
+    else if(fishCount()+breedings.length>=FISH_CAP)status='鱼缸已满';
+    txt(status,x+45,y+25,{size:10,color:blocked?'#f3b69a':'#abdfcf',shadow:false});
+    addHot(id,x,y,w,h);
   }
 
   function decorPreview(def) {
@@ -3472,7 +3396,7 @@
     if (!isGrown(f)) {
       txt(`${growthStage(f)} ${fmtLeft(GROW_SECONDS - f.grow)}`, x + 33, y + 35, { color: '#bfeaff', shadow: false });
     } else {
-      ctx.drawImage(ICONS.coin, x + 33, y + 35);
+      drawCoin(x + 33, y + 35);
       txt(`+${price}`, x + 47, y + 34, { color: '#ffe36a' });
     }
     addHot(id, x, y, w, h);
@@ -3485,22 +3409,7 @@
     const owned = state.tanks.includes(style.id);
     const current = state.tank === style.id;
     cardFrame(x, y, w, h, hov);
-    // 缸体缩略图：先铺一层水色，再盖预渲染缸体层
-    pxRect(x + 6, y + 4, 88, 50, '#05131f', 1);
-    const wg = ctx.createLinearGradient(0, y + 5, 0, y + 53);
-    wg.addColorStop(0, '#237c96');
-    wg.addColorStop(0.55, '#12526c');
-    wg.addColorStop(1, '#0a2f44');
-    ctx.fillStyle = wg;
-    ctx.fillRect(x + 7, y + 5, 86, 48);
-    // 水里的两粒高光，让缩略图不是一块死蓝
-    ctx.fillStyle = 'rgba(190,245,255,0.22)';
-    ctx.fillRect(x + 16, y + 14, 18, 2);
-    ctx.fillRect(x + 48, y + 28, 24, 2);
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(WORLD.tankLayer(style), x + 6, y + 4, 88, 50);
-    ctx.restore();
+    WORLD.drawPreview(ctx,style.id,x+6,y+4,88,50);
     txt(style.name, x + w / 2, y + 58, { align: 'center', color: hov ? '#fff5d6' : '#e2f1f4' });
     if (current) {
       txt('使用中', x + w / 2, y + 72, { align: 'center', color: '#9ff0b9', shadow: false });
@@ -3519,8 +3428,8 @@
     const owned = Boolean(state.autoFeeder);
     cardFrame(x, y, w, h, hov);
     // 左侧设备预览
-    pxRect(x + 8, y + 10, 92, 76, '#05131f', 2);
-    pxRect(x + 9, y + 11, 90, 74, '#0a2a3d', 1);
+    craft.box(ctx,x+8,y+10,92,76,4,craft.brass);
+    craft.box(ctx,x+9,y+11,90,74,3,craft.deep);
     ctx.fillStyle = 'rgba(160,235,255,0.10)';
     ctx.fillRect(x + 12, y + 16, 36, 2);
     ctx.fillRect(x + 58, y + 44, 30, 2);
@@ -3565,12 +3474,19 @@
     addHot('modal:backdrop', 0, 0, W, H); // 遮罩先登记，其余卡片的点击优先级更高
     panel(x, y, w, SHOP.h, { fill: '#082536', border: '#04111c', cut: 4 });
 
-    // 标题栏
-    pxRect(x + 4, y + 4, w - 8, 30, '#0e3b4b', 2);
-    txt('海底鱼店', x + 14, y + 8, { size: 24, color: '#ffe7a8' });
-    ctx.drawImage(ICONS.coin, x + w - 94, y + 14);
-    txt(fmtNum(state.coins), x + w - 78, y + 14, { color: ui.coinPulse > 0 ? '#fff6bf' : '#ffe36a' });
-    drawHudButton('modal:close', x + w - 28, y + 10, 20, 20, () => drawCloseIcon(x + w - 18, y + 20));
+    craft.box(ctx,x+5,y+5,w-10,30,3,craft.paper);
+    craft.fishSeal(ctx,x+22,y+20,1,'#215254');
+    txt('海底鱼店',x+39,y+10,{size:19,color:'#442f21',shadow:false});
+    for(const sign of [-1,1]){
+      const u=x+w/2;
+      ctx.fillStyle='#a47f47';
+      ctx.fillRect(u+(sign<0?-65:8),y+20,57,.6);
+      craft.gem(ctx,u+sign*65,y+20,1.8);
+    }
+    craft.gem(ctx,x+w/2,y+20,4,'#c78539','#6f4927');
+    drawCoin(x+w-100,y+12,15);
+    txt(fmtNum(state.coins),x+w-80,y+13,{color:'#442f21',shadow:false,size:13});
+    drawHudButton('modal:close',x+w-29,y+10,20,20,()=>drawCloseIcon(x+w-19,y+20,'#fff0cd'));
 
     // 页签（5 个：小鱼 / 装饰 / 出售 / 鱼缸 / 设备；繁殖改为缸内同种成鱼自动触发）
     const tabW = 80;
@@ -3581,17 +3497,9 @@
     if (!SHOP_TABS.some((t) => t.id === ui.shopTab)) ui.shopTab = 'fish';
 
     if (ui.shopTab === 'fish') {
-      const y0 = y + 61; // 73
-      for (let i = 0; i < SHOP_SPECIES.length; i++) {
-        const id = SHOP_SPECIES[i];
-        const def = SPECIES[id];
-        const sp = SP.FISH[id];
-        const owned = speciesCount(id);
-        const affordable = state.coins >= def.price && owned < SPECIES_CAP && fishCount() < FISH_CAP;
-        drawShopCard('buy:' + id, i, y0, 'fish', def, { sprite: sp.frames[0], w: sp.w, h: sp.h }, affordable, owned);
-      }
+      SHOP_SPECIES.forEach((key,i)=>drawShopCard(i,key));
     } else if (ui.shopTab === 'decor') {
-      const y0 = y + 61; // 73，与小鱼页同样的紧凑网格（3 行 × 5 列）
+      const y0 = y + 61; // 73，与小鱼页不同的网格（3 行 × 5 列）
       for (let i = 0; i < DECOR_DEFS.length; i++) {
         const def = DECOR_DEFS[i];
         const placed = Boolean(state.decor[def.id]);
@@ -3614,8 +3522,7 @@
       // 当前/悬停缸体说明面板
       const focus = ui.hover && ui.hover.startsWith('tank:') ? WORLD.TANKS[ui.hover.slice(5)] : tankStyle();
       const ix = x + 12, iy = y + 170, iw = w - 24, ih = 48;
-      pxRect(ix, iy, iw, ih, '#051724', 2);
-      pxRect(ix + 1, iy + 1, iw - 2, ih - 2, '#0c2e42', 1);
+      craft.card(ctx, ix, iy, iw, ih, false);
       ctx.drawImage(ICONS.sparkle, ix + 9, iy + 9, 7, 7);
       const owned = state.tanks.includes(focus.id);
       txt(`${focus.name} · ${state.tank === focus.id ? '使用中' : owned ? '已拥有' : `售价 ${focus.price} 金币`}`, ix + 21, iy + 6, { color: '#ffe08a' });
@@ -3630,6 +3537,9 @@
     if (ui.shopMsg) {
       footer = ui.shopMsg.text;
       fcolor = ui.shopMsg.kind === 'error' ? '#ffad9f' : '#ffe08a';
+    } else if (toasts.length) {
+      footer = toasts[toasts.length - 1].text;
+      fcolor = '#ffe09a';
     } else if (ui.hover && ui.hover.startsWith('buy:')) {
       const def = SPECIES[ui.hover.slice(4)];
       footer = `${def.name}：${def.desc}`;
@@ -3687,7 +3597,8 @@
     } else {
       footer = `点已拥有的鱼缸换上 · 没拥有的花金币买下并换上`;
     }
-    txt(footer, x + 14, y + 226, { color: fcolor, alpha: 1 });
+    const footerWidth=w-26;
+    txt(footer,x+w/2,y+225,{align:'center',color:fcolor,size:Math.min(12,12*footerWidth/Math.max(1,measureText(footer)))});
     // 出售确认框：选中卡片后才弹出，避免误点直接卖掉
     if (ui.sellConfirm) drawSellConfirm();
     if (pendingPredator) {
@@ -3721,7 +3632,7 @@
     const q = qualityOf(f);
     const def = SPECIES[f.species];
     txt(`${f.nickname}（${q.name}·${def.name}）`, x + 14, y + 42, { color: q.color });
-    ctx.drawImage(ICONS.coin, x + 14, y + 62);
+    drawCoin(x + 14, y + 62);
     txt(`出售可得 +${sellPrice(f)} 金币（卖出后无法找回）`, x + 28, y + 61, { color: '#ffe36a' });
     const by = y + 82, bh = 22;
     // 再想想
@@ -3768,7 +3679,7 @@
     const label = (str,x,y,color='#b5dddf') => txt(str,x,y,{color});
     function button(id,str,x,y,w,lit=false) {
       const hot = ui.hover === 'pref:'+id;
-      pxRect(x,y,w,23,lit?'#f6d781':hot?'#21677a':'#10465c',3);
+      craft.button(ctx,x,y,w,23,lit,hot);
       txt(str,x+w/2,y+5,{align:'center',color:lit?'#102630':'#ebfff9',shadow:false});
       addHot('pref:'+id,x,y,w,23);
     }
@@ -3918,8 +3829,7 @@
       const hov = ui.hover === it.id;
       if (hov) {
         pxRect(L.x + 5, ry, L.w - 10, 19, '#1c4c63', 1);
-        ctx.fillStyle = '#ffd76a';
-        ctx.fillRect(L.x + 8, ry + 8, 3, 3);
+        craft.gem(ctx,L.x+10,ry+9,2.5);
       }
       txt(it.label, L.x + 17, ry + 3, {
         color: hov ? '#ffffff' : it.danger ? '#ff9d8c' : (it.accent || '#e4f2f3'),
@@ -3953,13 +3863,14 @@
       drawHelp();
     } else {
       drawHUD();
+      drawFxCoins();
       drawHintAndToasts();
       drawHoverCard();
       if (ui.menu) drawMenu();
     }
 
-    // 弹窗打开时，全局通知仍显示在最上面（例如小鱼在商店打开时升级）
-    if (ui.modal) {
+    // 商店使用页脚显示通知，避免遮挡商品和页签。
+    if (ui.modal && ui.modal !== 'shop') {
       const show = toasts.slice(-2);
       let ty = 32;
       for (const n of show) {
@@ -4447,7 +4358,10 @@
     if (sheetMode) return;
     requestAnimationFrame(frame);
     if (document.hidden || desktopHidden) { lastTs = 0; return; }
-    const fps = lowPower ? 15 : now - lastInput < 3000 ? 60 : now - lastInput < 30000 ? 30 : 20;
+    const idle = now - lastInput;
+    const smooth = idle < 30000 || (ui.modal === 'shop' && ui.shopTab === 'fish') ||
+      state.fish.some(f => f.species === 'betta' && !f.dead);
+    const fps = lowPower ? 15 : idle < 3000 ? 60 : smooth ? 30 : 20;
     if (lastTs && now - lastTs < 1000/fps - 1) return;
     // 用小步长补足渲染间隔。系统休眠期间不推进游戏。
     let elapsed = lastTs ? Math.min(1, Math.max(0,(now-lastTs)/1000)) : 1/60;
@@ -4477,7 +4391,7 @@
       if (id === 'puffer') cells.push(sp.puff[0]);
     }
     for (const k of ['coralGarden', 'bubbler', 'clam', 'iwagumi', 'driftwood', 'carpet', 'mossTree', 'holland', 'bigBranch', 'rockery', 'gundam']) cells.push(DECOR_SPR[k]);
-    for (const k of ['coin', 'food', 'heart', 'pellet']) cells.push(ICONS[k]);
+    cells.push(craft.coin,craft.food,ICONS.heart);
     cells.push(SP.EXTRA.chest,SP.EXTRA.feeder,SP.EXTRA.kelpForest);
     const cols = 6, cw = 80, ch = 45;
     cells.forEach((c, i) => {
@@ -4721,18 +4635,18 @@
       check('点「商店」打开海底鱼店', ui.modal === 'shop' && ui.shopTab === 'fish', ui.modal);
 
       // 5) 金币不足时买河豚失败
-      await clickAt(34 + 4 * 83 + 40, 74 + 39);
+      await clickAt(fishCardRect(4).x+50, fishCardRect(4).y+18);
       await wait(160);
       check('金币不足：购买失败并给出提示', speciesCount('puffer') === 0 && ui.shopMsg && ui.shopMsg.kind === 'error', ui.shopMsg && ui.shopMsg.text);
 
       // 6) 调整测试金币后连买 3 条河豚
       state.coins = 200;
       await wait(60);
-      for (let i = 0; i < 3; i++) { await clickAt(34 + 4 * 83 + 40, 74 + 39); await wait(150); }
+      for (let i = 0; i < 3; i++) { await clickAt(fishCardRect(4).x+50, fishCardRect(4).y+18); await wait(150); }
       check('买 3 条河豚成功并扣款 120', speciesCount('puffer') === 3 && state.coins === 80, `puffer=${speciesCount('puffer')}, coins=${state.coins}`);
 
       // 7) 第 4 条触发同种上限
-      await clickAt(34 + 4 * 83 + 40, 74 + 39);
+      await clickAt(fishCardRect(4).x+50, fishCardRect(4).y+18);
       await wait(160);
       check('同种上限 3 条：第 4 条被婉拒', speciesCount('puffer') === 3 && ui.shopMsg && ui.shopMsg.kind === 'error', ui.shopMsg && ui.shopMsg.text);
 
@@ -4928,7 +4842,7 @@
       await clickAt(405, 14);
       await wait(220);
       check('点「商店」打开海底鱼店', ui.modal === 'shop', ui.modal);
-      await clickAt(34 + 40, 74 + 39);
+      await clickAt(fishCardRect(0).x+50, fishCardRect(0).y+18);
       await wait(180);
       check('缸里有死鱼：买新鱼被拒绝并提示先捞走死鱼', speciesCount('clown') === 1 && ui.shopMsg && ui.shopMsg.kind === 'error' && /死鱼/.test(ui.shopMsg.text), ui.shopMsg && ui.shopMsg.text);
       await shot('15-shop-blocked');
@@ -4947,7 +4861,7 @@
       // 捞完死鱼后可以买新鱼
       await clickAt(405, 14);
       await wait(220);
-      await clickAt(34 + 40, 74 + 39);
+      await clickAt(fishCardRect(0).x+50, fishCardRect(0).y+18);
       await wait(260);
       const newFish = state.fish.find((f) => f.species === 'clown');
       check('捞走死鱼后能买新鱼（小丑鱼 12 金币）', Boolean(newFish) && state.fish.length === 3 && state.coins === coinsBefore - 12, { fish: state.fish.map((f) => `${f.nickname}${f.dead ? '(死)' : ''}`), coins: state.coins });
@@ -4999,9 +4913,9 @@
       check('四档品质倍率递增（普通 1 / 稀有 1.8 / 史诗 3.2 / 传说 6）', QUALITY_ORDER.join(',') === 'common,rare,epic,legendary' && QUALITIES.common.mult < QUALITIES.rare.mult && QUALITIES.rare.mult < QUALITIES.epic.mult && QUALITIES.epic.mult < QUALITIES.legendary.mult, QUALITY_ORDER.map((q) => `${q}:${QUALITIES[q].mult}`));
       check('造景重新设计为 12 件（含 4 件大型造景，均有精灵）', DECOR_DEFS.length === 12 && ['mossTree', 'bigBranch', 'rockery', 'gundam'].every((id) => DECOR_SPR[id] && DECOR_SPR[id].width >= 60) && DECOR_DEFS.every((d) => d.price > 0), DECOR_DEFS.map((d) => `${d.name}:${d.price}`));
       check('右下角宝箱已移除', !DECOR_SPR.chest, Object.keys(DECOR_SPR).join(','));
-      check('所有鱼体型整体缩小（FISH_SCALE = 0.8）', FISH_SCALE === 0.8, FISH_SCALE);
+      check('缸内生物在上版基础上再缩小三分之一', CREATURE_SCALE === 4/9, CREATURE_SCALE);
       check('商店页签为小鱼 / 装饰 / 出售 / 鱼缸 / 设备（无繁殖页）', SHOP_TABS.map((t) => t.id).join(',') === 'fish,decor,sell,tank,device', SHOP_TABS.map((t) => t.id));
-      check('可购鱼种扩充到 15 种，5 种新鱼都有多帧原创精灵', SHOP_SPECIES.length === 15 && ['parrot', 'lantern', 'lionfish', 'eel', 'sunfish'].every((id) => SPECIES[id] && SP.FISH[id] && SP.FISH[id].frames.length >= 12 && SP.FISH[id].w > 0), SHOP_SPECIES.map((id) => `${id}:${SP.FISH[id].w}x${SP.FISH[id].h}`));
+      check('可购鱼种扩充到 16 种，所有鱼都有多帧原创精灵', SHOP_SPECIES.length === 16 && SHOP_SPECIES.every((id) => SPECIES[id] && SP.FISH[id] && SP.FISH[id].frames.length >= 12 && SP.FISH[id].w > 0), SHOP_SPECIES.map((id) => `${id}:${SP.FISH[id].w}x${SP.FISH[id].h}`));
 
       // 金币不足时买缸被拒绝
       const poor = buyOrEquipTank('modern');
@@ -5019,14 +4933,14 @@
       state.fish.splice(-4);
       check('品质越高售价越高（普通 7 / 稀有 12 / 史诗 21 / 传说 40）', prices[0] < prices[1] && prices[1] < prices[2] && prices[2] < prices[3] && prices[0] === 7 && prices[1] === 12 && prices[2] === 21 && prices[3] === 40, prices);
 
-      // 商店小鱼页（15 种紧凑卡片，无繁殖入口）与出售页截图
+      // 商店小鱼页（16 种紧凑卡片，无繁殖入口）与出售页截图
       toasts.length = 0;
       await clickAt(405, 14);
       await wait(220);
       clearHover();
       await wait(220);
-      await shot('17-shop-fish15');
-      check('商店里没有繁殖页签 / 繁殖卡片（繁殖改为缸内自动触发）', !ui.hot.some((h) => h.id.startsWith('breed:')) && !SHOP_TABS.some((t) => t.id === 'breed') && ui.hot.some((h) => h.id === 'buy:clown') && ui.hot.filter((h) => h.id.startsWith('buy:')).length === 15, { buys: ui.hot.filter((h) => h.id.startsWith('buy:')).length, tabs: SHOP_TABS.map((t) => t.id) });
+      await shot('17-shop-fish16');
+      check('商店里没有繁殖页签 / 繁殖卡片（繁殖改为缸内自动触发）', !ui.hot.some((h) => h.id.startsWith('breed:')) && !SHOP_TABS.some((t) => t.id === 'breed') && ui.hot.some((h) => h.id === 'buy:clown') && ui.hot.filter((h) => h.id.startsWith('buy:')).length === 16, { buys: ui.hot.filter((h) => h.id.startsWith('buy:')).length, tabs: SHOP_TABS.map((t) => t.id) });
 
       // 悬停出售页并真实点击出售稀有鱼「fR」
       performAction('tab:sell');
@@ -5204,17 +5118,17 @@
       autoBreedEnabled = false; autoHuntEnabled = false;
       await wait(600);
       check('店铺共 5 个页签：小鱼 / 装饰 / 出售 / 鱼缸 / 设备（无繁殖页）', SHOP_TABS.map((t) => t.id).join(',') === 'fish,decor,sell,tank,device', SHOP_TABS.map((t) => t.id));
-      check('可购鱼种 15 种，5 种新鱼各有多帧精灵', SHOP_SPECIES.length === 15 && ['parrot', 'lantern', 'lionfish', 'eel', 'sunfish'].every((id) => SPECIES[id] && SP.FISH[id] && SP.FISH[id].frames.length >= 12), SHOP_SPECIES.map((id) => `${id}:${SP.FISH[id].w}x${SP.FISH[id].h}`));
+      check('可购鱼种 16 种，各有多帧精灵', SHOP_SPECIES.length === 16 && SHOP_SPECIES.every((id) => SPECIES[id] && SP.FISH[id] && SP.FISH[id].frames.length >= 12), SHOP_SPECIES.map((id) => `${id}:${SP.FISH[id].w}x${SP.FISH[id].h}`));
       check('规则常数：孕育 12 秒 / 成长 60 秒 / 掠食概率 22% / 美人鱼 1% / 饿死 6 小时', BREED_DURATION === 12 && GROW_SECONDS === 60 && PREDATION_CHANCE === 0.22 && MERMAID_CHANCE === 0.01 && FEED_SECONDS === 6 * 3600, { BREED_DURATION, GROW_SECONDS, PREDATION_CHANCE, MERMAID_CHANCE, FEED_SECONDS });
 
-      // 商店小鱼页：15 张卡、没有繁殖入口
+      // 商店小鱼页：16 张卡、没有繁殖入口
       toasts.length = 0;
       openShop('fish');
       await wait(220);
       clearHover();
       await wait(220);
-      await shot('28-shop-fish15');
-      check('商店没有繁殖入口与繁殖卡片', !ui.hot.some((h) => h.id.startsWith('breed:')) && !SHOP_TABS.some((t) => t.id === 'breed') && ui.hot.filter((h) => h.id.startsWith('buy:')).length === 15, { buys: ui.hot.filter((h) => h.id.startsWith('buy:')).length, tabs: SHOP_TABS.map((t) => t.id), breedHot: ui.hot.filter((h) => h.id.startsWith('breed:')).length });
+      await shot('28-shop-fish16');
+      check('商店没有繁殖入口与繁殖卡片', !ui.hot.some((h) => h.id.startsWith('breed:')) && !SHOP_TABS.some((t) => t.id === 'breed') && ui.hot.filter((h) => h.id.startsWith('buy:')).length === 16, { buys: ui.hot.filter((h) => h.id.startsWith('buy:')).length, tabs: SHOP_TABS.map((t) => t.id), breedHot: ui.hot.filter((h) => h.id.startsWith('breed:')).length });
       closeModal();
       await wait(120);
 
@@ -5388,6 +5302,7 @@
       state.decorOwned = emptyDecor();
       for (const id of ['coral', 'carpet', 'iwagumi', 'mossTree']) { state.decor[id] = true; state.decorOwned[id] = true; }
       hourOverride = 14;
+      addFishTo(state, 'betta', { nickname: '流霞', x: 222, y: 84 });
       addFishTo(state, 'parrot', { nickname: '鹦鹦', x: 150, y: 120 });
       addFishTo(state, 'lantern', { nickname: '灯灯', x: 330, y: 98 });
       addFishTo(state, 'lionfish', { nickname: '狮狮', x: 100, y: 158 });

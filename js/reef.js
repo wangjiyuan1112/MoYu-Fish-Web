@@ -40,7 +40,7 @@
   const TANKS = {
     classic: {
       id: 'classic', shape: 'wood', name: '原木小缸', price: 0,
-      desc: '暖色原木缸体，浅色纸纹铭牌，最经典的摸鱼起点。',
+      desc: '暖色原木与黄铜包角，缸底镶有青釉鱼纹。',
     },
     glass: {
       id: 'glass', shape: 'glass', name: '超白玻璃缸', price: 128,
@@ -52,7 +52,7 @@
     },
     electronic: {
       id: 'electronic', shape: 'electronic', name: '电子缸', price: 520,
-      desc: '曜石黑机身配冰蓝与品红霓虹灯带，底部带脉冲灯。',
+      desc: '深蓝合金嵌入冰青与珊瑚色灯带，缸底点缀鱼纹。',
     },
   };
 
@@ -176,30 +176,8 @@
       ctx.stroke();
     }
   }
-  // 固定木纹只绘制一次。透明内窗保留标注和气泡。
-  const rim = sprites.newCanvas(1440,810);
-  const c = rim.getContext('2d');
-  c.scale(3,3);
-  function bevel(a,b,width,height,stops) {
-    const g = c.createLinearGradient(0,b,0,b+height);
-    stops.forEach((col,i)=>g.addColorStop(i/(stops.length-1),col));
-    c.fillStyle=g; c.beginPath(); c.roundRect(a,b,width,height,3); c.fill();
-  }
-  const walnut=['#452e22','#e6c38b','#98633f','#503322'];
-  bevel(0,0,480,270,walnut);
-  for(const a of [0,470]){
-    c.save(); c.translate(a+10,0); c.rotate(Math.PI/2);
-    bevel(0,0,270,10,walnut); c.restore();
-  }
-  bevel(0,0,480,28,walnut);
-  bevel(0,249,480,21,walnut);
-  for(let i=0;i<180;i++){
-    const u=(i*139)%480, v=251+((i*71)%167)/10;
-    c.fillStyle=i%3?'#40110b34':'#ffbf6b55';
-    c.beginPath(); c.ellipse(u,v,3+i%19,.15+i%4*.09,.023*Math.sin(i),0,Math.PI*2); c.fill();
-  }
-  c.clearRect(x,y,w,h);
-  c.strokeStyle='#f0d29e';c.strokeRect(x-.5,y-.5,w+1,h+1);
+  const craft=window.AQCraft;
+  const frames=Object.fromEntries(Object.keys(TANKS).map(id=>[id,craft.frame(id,TANK_VIEW)]));
 
   const scenes=[
     {id:'A',name:'浅海',beds:[[19,179,99,1],[93,191,43,1],[156,221,24,1],[451,183,96,-1],[391,201,39,-1]],sand:'M159 220 H344 L314 250 H165Z'},
@@ -345,28 +323,6 @@
     ctx.restore();
   }
 
-  const frames={classic:rim};
-  for(const [id,edge,metal,trim] of [
-    ['glass','#c5fafa88','#6bc6ce66','#efffff'],
-    ['modern','#162532','#4d6066','#fff3cc'],
-    ['electronic','#10172c','#293052','#43f4fb']
-  ]){
-    const layer=sprites.newCanvas(960,540), pen=layer.getContext('2d');
-    pen.scale(2,2);
-    const g=pen.createLinearGradient(0,0,480,270);
-    [edge,metal,edge,metal].forEach((col,i)=>g.addColorStop(i/3,col));
-    pen.fillStyle=g;pen.fillRect(0,0,480,270);pen.clearRect(x,y,w,h);
-    pen.strokeStyle=trim;pen.lineWidth=1.3;pen.strokeRect(x-1,y-1,w+2,h+2);
-    if(id==='modern'){
-      pen.fillStyle='#a1b0ac';pen.fillRect(9,254,230,13);pen.fillRect(241,254,230,13);
-      pen.fillStyle=edge;pen.fillRect(217,258,16,2);pen.fillRect(246,258,16,2);
-    }else if(id==='electronic'){
-      pen.fillStyle='#ed77b0';pen.fillRect(15,259,180,2);pen.fillRect(285,259,180,2);
-      pen.fillStyle=trim;
-      for(let j=0;j<17;j++)pen.fillRect(208+j*4,258-Math.cos(j)*2,2,6);
-    }
-    frames[id]=layer;
-  }
   // 每条叶片根部固定，叶尖随流弯曲，亮面和背面沿同一叶脉生长。
   function grass(ctx,t,night) {
     ctx.save();
@@ -434,18 +390,10 @@
       ctx.drawImage(frames[style.id],0,0,480,270);
     },
     tankLayer(style){return frames[style.id];},
-    drawTrim(ctx) {
-      const paper=ctx.createLinearGradient(0,2,0,25);
-      paper.addColorStop(0,'#d4b58c'); paper.addColorStop(.26,'#f8e7c9');
-      paper.addColorStop(1,'#e3caa1');
-      ctx.fillStyle=paper;
-      ctx.fillRect(5,3,470,21);
-      ctx.strokeStyle='#69452c';ctx.lineWidth=.8;
-      ctx.strokeRect(5,3,470,21);
-      ctx.font='bold 14px "Microsoft YaHei", sans-serif';
-      ctx.textBaseline='middle'; ctx.fillStyle='#442f21';
-      ctx.fillText('摸鱼小缸',15,14);
-      ctx.fillRect(219,8,.7,11);
+    drawPreview(ctx,id,x,y,w,h){
+      const row=picture.height/3;
+      ctx.drawImage(picture,0,row*scenes.indexOf(scene)+2,picture.width,row-4,x,y,w,h);
+      ctx.drawImage(frames[id],x,y,w,h);
     }
   };
 })();
