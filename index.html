@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>摸鱼小缸 · 一缸会自己吐金币的海水</title>
+  <meta name="description" content="可自由造景的桌面鱼缸：点水面投喂、点小鱼摸头，鱼开心时会绕着鼠标游一圈；同种两条成鱼自动配对，孵化后双亲一起游心形，鱼宝宝 1 分钟长大，1% 概率生出传说美人鱼；15 种小鱼、12 件造景装饰（含巨枝沉木 / 假山叠石 / 破碎高达等大型造景）、4 款鱼缸、自动喂食器，还有会吞小鱼的狮子鱼/电鳗/翻车鱼和品质出售。打开就能玩，进度自动保存在本机浏览器。">
+  <meta property="og:title" content="摸鱼小缸 · 一缸会自己吐金币的海水">
+  <meta property="og:description" content="投喂、摸头（开心时绕鼠标游一圈）、同种鱼自动配对繁殖（孵化后双亲游心形、1% 传说美人鱼、宝宝 1 分钟长大）、掠食生态、品质出售、15 种小鱼、12 件造景（含大型沉木 / 假山 / 破碎高达）、4 款鱼缸。打开就能玩，无需安装。">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="stylesheet" href="web.css">
+</head>
+<body>
+  <div class="ocean-bg" aria-hidden="true"></div>
+
+  <main class="share-shell">
+    <header class="share-head">
+      <div class="brand">
+        <img class="brand-icon" src="icon.png" width="44" height="44" alt="">
+        <div class="brand-text">
+          <h1>摸鱼小缸</h1>
+          <p>一缸会自己吐金币的海水<span class="sub-tail"> · 繁殖 · 掠食 · 互动 · 造景</span></p>
+        </div>
+      </div>
+      <button id="fsBtn" class="ghost-btn" type="button">全屏游玩</button>
+    </header>
+
+    <!-- 游戏画布：逻辑分辨率 480×270，页面按 16:9 自适应缩放 -->
+    <section class="stage" id="stage" aria-label="摸鱼小缸">
+      <canvas id="tank" width="480" height="270" aria-label="摸鱼小缸：桌面鱼缸游戏"></canvas>
+    </section>
+
+    <section class="how" aria-label="玩法提示">
+      <div class="how-item"><b>投喂</b>点水面撒鱼食、点小鱼摸头（手机先点一下看信息，再点一下摸头）；6 小时不喂会饿死</div>
+      <div class="how-item"><b>自动繁殖</b>同种两条成鱼自动配对，孵化后双亲一起游心形；鱼苗跟随父母，偶尔长出稀有花纹或变异</div>
+      <div class="how-item"><b>掠食生态</b>小鱼能躲进海草。点掠食鱼吓停追猎，清洁虾会捡残饵</div>
+      <div class="how-item"><b>自由造景</b>买好装饰后，在「⋯」中自由造景、切换布局或导出存档</div>
+    </section>
+
+    <footer class="share-foot">
+      原创低多边形 / 像素美术（游戏内可切换）与实时合成配乐 · 无需安装，点开即玩 · 进度保存在当前浏览器（电脑端体验更佳）
+    </footer>
+  </main>
+
+  <noscript>
+    <p style="text-align:center;color:#ffd76a;padding:16px">需要开启 JavaScript 才能玩「摸鱼小缸」。</p>
+  </noscript>
+
+  <!-- 两套美术素材并存：像素（sprites/world.js）与低多边形（*_lowpoly.js），由 art_switch.js 按设置选择 -->
+  <script src="js/audio.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/habitat.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/art_switch.js"></script>
+  <script>
+    // 全屏游玩：把整页切到全屏，鱼缸自动按视口放大；不支持全屏的浏览器直接隐藏按钮
+    (function () {
+      var btn = document.getElementById('fsBtn');
+      var root = document.documentElement;
+      if (!btn) return;
+      if (!root.requestFullscreen) { btn.hidden = true; return; }
+      btn.addEventListener('click', function () {
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(function () {});
+        } else {
+          root.requestFullscreen().catch(function () {});
+        }
+      });
+      document.addEventListener('fullscreenchange', function () {
+        var on = Boolean(document.fullscreenElement);
+        btn.textContent = on ? '退出全屏' : '全屏游玩';
+      });
+    })();
+  </script>
+</body>
+</html>

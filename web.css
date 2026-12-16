@@ -1,0 +1,317 @@
+/* 摸鱼小缸 · 网页分享版页面样式（游戏本体仍画在 480×270 的 canvas 上） */
+@font-face {
+  font-family: "FusionPixel";
+  src: url("fonts/fusion-pixel-12px-zh_hans.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ink: #e9f6f8;
+  --gold: #ffe08a;
+  --muted: #8fb3c4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100vh;
+  background: #05101c;
+  color: var(--ink);
+  font-family: "FusionPixel", "Microsoft YaHei", "PingFang SC", monospace;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  overflow-x: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 页面背景：深海底色 + 两团水光 + 淡淡的像素点阵 */
+.ocean-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(1100px 720px at 16% -6%, rgba(34, 118, 146, 0.55) 0%, rgba(34, 118, 146, 0) 62%),
+    radial-gradient(1000px 700px at 92% 104%, rgba(16, 76, 104, 0.55) 0%, rgba(16, 76, 104, 0) 60%),
+    linear-gradient(180deg, #0a2136 0%, #071726 48%, #040d17 100%);
+}
+
+.ocean-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(150, 225, 255, 0.1) 1.2px, transparent 1.7px);
+  background-size: 26px 26px;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.2));
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.2));
+}
+
+.share-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 22px 20px 16px;
+}
+
+.share-head {
+  width: min(94vw, 1400px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.brand-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+  border-radius: 9px;
+  background: #0d3348;
+  box-shadow: 0 0 0 2px #06141f, 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.brand-text {
+  min-width: 0;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: 3px;
+  font-weight: normal;
+  color: var(--gold);
+  text-shadow: 0 2px 0 #7b4a12, 0 0 20px rgba(255, 190, 90, 0.25);
+}
+
+.brand p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ghost-btn {
+  flex: none;
+  font-family: inherit;
+  font-size: 12px;
+  color: #d9f3fb;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 2px solid #143d55;
+  background: rgba(10, 36, 54, 0.8);
+  box-shadow: 0 2px 0 #041019, 0 6px 18px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  letter-spacing: 1px;
+}
+
+.ghost-btn:hover {
+  background: #12405c;
+  border-color: #2b6f8e;
+  color: #fff;
+}
+
+.ghost-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #041019;
+}
+
+.ghost-btn[hidden] {
+  display: none;
+}
+
+/* 鱼缸舞台：宽度同时受视口宽、最大宽度和剩余高度约束，避免出现纵向滚动条 */
+.stage {
+  position: relative;
+  width: min(94vw, 1400px, calc((100vh - 232px) * 16 / 9));
+  min-width: 300px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #082131;
+  box-shadow:
+    0 0 0 2px #0a1c2a,
+    0 0 0 4px rgba(255, 205, 130, 0.1),
+    0 26px 60px rgba(0, 0, 0, 0.6),
+    0 0 90px rgba(70, 190, 225, 0.16);
+}
+
+#tank {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: default;
+  touch-action: none;
+}
+
+.how {
+  width: min(94vw, 1400px);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.how-item {
+  background: rgba(9, 32, 50, 0.72);
+  border: 2px solid rgba(24, 70, 96, 0.75);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #b9d6e2;
+  letter-spacing: 0.5px;
+}
+
+.how-item b {
+  display: inline-block;
+  color: #ffd76a;
+  font-weight: normal;
+  margin-right: 6px;
+}
+
+.share-foot {
+  font-size: 12px;
+  color: #5f8497;
+  letter-spacing: 1px;
+  text-align: center;
+  line-height: 1.7;
+}
+
+/* 全屏时收起提示区，把高度让给鱼缸 */
+html:fullscreen .share-shell {
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+html:fullscreen .how,
+html:fullscreen .share-foot {
+  display: none;
+}
+
+html:fullscreen .stage {
+  width: min(96vw, calc((100vh - 104px) * 16 / 9));
+}
+
+@media (max-width: 1080px) {
+  .how {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+  }
+
+  /* 提示文案变长后收紧行距与内边距，保证 1024×768 仍然不出现滚动条 */
+  .how-item {
+    padding: 8px 10px;
+    line-height: 1.6;
+  }
+
+  .stage {
+    width: min(94vw, calc((100vh - 300px) * 16 / 9));
+  }
+}
+
+@media (max-width: 640px) {
+  .share-shell {
+    justify-content: flex-start;
+    padding: 10px 2px 16px;
+    gap: 10px;
+  }
+
+  .share-head {
+    width: 100%;
+    padding: 0 8px;
+  }
+
+  .brand h1 {
+    font-size: 24px;
+    letter-spacing: 2px;
+  }
+
+  .brand p {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+
+  .brand p .sub-tail {
+    display: none;
+  }
+
+  .brand-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .ghost-btn {
+    padding: 8px 10px;
+  }
+
+  .stage {
+    width: 100vw;
+    min-width: 0;
+    border-radius: 4px;
+  }
+
+  .how {
+    width: 100%;
+    padding: 0 8px;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .how-item {
+    padding: 8px 10px;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+
+  .share-foot {
+    padding: 0 10px;
+  }
+}
+
+/* ---------- 低多边形美术风格（缸好有鱼风）：平滑抗锯齿 + 现代无衬线字体 ---------- */
+body.art-lowpoly {
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body.art-lowpoly #tank {
+  image-rendering: auto;
+}
+body.art-lowpoly .how-item {
+  border-radius: 12px;
+  border-color: rgba(84, 150, 178, 0.55);
+  background: rgba(9, 34, 54, 0.68);
+}
+body.art-lowpoly .stage {
+  border-radius: 16px;
+}
+body.art-lowpoly .ghost-btn {
+  border-radius: 10px;
+}
