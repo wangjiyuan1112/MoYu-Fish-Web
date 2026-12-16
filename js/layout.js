@@ -28,7 +28,7 @@ window.AQLayout = (() => {
       const [, x, y, front] = names.get(key);
       const id = base(key);
       const img = sprites[id === 'coral' ? 'coralGarden' : id];
-      const w = key === 'kelp' ? 72 : img.width, h = key === 'kelp' ? 118 : img.height;
+      const w = key === 'kelp' ? 72 : img.logicalW, h = key === 'kelp' ? 118 : img.logicalH;
       const r = positions()[key] || {x, y, scale:1, flip:false, front:!!front};
       return { ...r, key, id, img, w, h, ox:x, oy:y };
     }
@@ -63,7 +63,7 @@ window.AQLayout = (() => {
           for (const [x,h,p] of [[8,72,'olive'],[19,98,'teal'],[32,115,'green'],[50,96,'olive'],[62,79,'teal']]) {
             world.drawKelp(ctx,t,x,118,h,x/7,p,4);
           }
-        } else ctx.drawImage(r.img,0,0);
+        } else ctx.drawImage(r.img,0,0,r.w,r.h);
         ctx.restore();
       }
     }

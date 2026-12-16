@@ -1,9 +1,9 @@
 /*
- * 摸鱼小缸 · 游戏主逻辑（UI 也为像素画布绘制）
+ * 摸鱼小缸 · 游戏主逻辑
  * ------------------------------------------------------------------
  * 玩法循环：点击水面投喂 → 小鱼游过来吃 → 吃饱后定时吐金币 → 在海底鱼店买新鱼和装饰。
  * 所有界面（HUD、商店、帮助、菜单、悬浮信息）都直接画在 480×270 画布上，
- * 这样在任何桌面分辨率下都能保持统一的像素颗粒感。
+ * 这样在任何桌面分辨率下都能保持统一的布局。
  */
 (function () {
   'use strict';
@@ -12,16 +12,10 @@
   const ctx = canvas.getContext('2d');
   const W = 480;
   const H = 270;
-  // 美术风格：默认晴海绘卷；低多边形素材暂存保留，可在右键菜单 / ?art=lowpoly 切换
-  const ART_STYLE = window.AQArtStyle || 'pixel';
-  const IS_LOWPOLY = ART_STYLE !== 'pixel';
-  const SMOOTH = IS_LOWPOLY;
-  if (IS_LOWPOLY) {
-    // 画布用 2 倍内部分辨率绘制（逻辑坐标仍为 480×270），文字与矢量边缘更清晰
-    canvas.width = W * 2;
-    canvas.height = H * 2;
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
-  }
+  // 两倍内部分辨率，保留 480×270 逻辑坐标。
+  canvas.width = W * 2;
+  canvas.height = H * 2;
+  ctx.setTransform(2,0,0,2,0,0);
   const FISH_CAP = 12;
   const SPECIES_CAP = 3;
   const SAVE_KEY = 'moyu-aquarium-save-v1';
@@ -80,9 +74,8 @@
   const WORLD = window.AQWorld;
   const ICONS = SP.ICONS;
   const DECOR_SPR = SP.DECOR;
-  const LOW_ART = IS_LOWPOLY && SP.EXTRA ? SP.EXTRA : null;
   const AUDIO = window.AQAudio;
-  const { clamp, hash2, newCanvas } = SP;
+  const { clamp } = SP;
   // 缸体：海水只画在玻璃口（TANK_VIEW）里，其余部分是缸体 / 底柜
   const TANK_VIEW = WORLD.TANK_VIEW;
   const TANK_IDS = Object.keys(WORLD.TANKS);
@@ -129,7 +122,7 @@
     { id: 'driftwood', name: '沉木拱桥', price: 168, desc: '深褐沉木盘成拱桥，枝头爬满亮绿莫斯。' },
     { id: 'bigBranch', name: '巨枝沉木', price: 198, desc: '斜贯鱼缸的粗壮沉木，多级大枝挂满莫斯。' },
     { id: 'rockery', name: '假山叠石', price: 238, desc: '三层叠石假山，带洞穴、小瀑布和苔藓。' },
-    { id: 'gundam', name: '破碎高达', price: 298, desc: '半埋在沙里的机体残骸，锈蚀青苔，夜里电子眼还会发光。' },
+    { id: 'gundam', name: '沉没探机', price: 298, desc: '半埋在沙里的机体残骸，锈蚀青苔，夜里电子眼还会发光。' },
   ];
   // 旧版已下架的造景：读档时按原价退还金币
   const LEGACY_DECOR_PRICES = { statue: 68, crownGrass: 128 };
@@ -152,11 +145,10 @@
   let desktopOnTop = true; // 桌面端：鱼缸是否显示在桌面最上方（右键菜单可开关，主进程持久化）
   let isTest = false;
   let scenario = '';
-  let fontOk = false;
 
   let state = null;
   const habitat = window.AQHabitat;
-  const shrimp = habitat.shrimp(ART_STYLE === 'reef' ? 230 : 152);
+  const shrimp = habitat.shrimp(230);
   const layout = window.AQLayout.create({ state: () => state, ctx, world: WORLD, sprites: DECOR_SPR,
     text: txt, rect:pxRect, defs:DECOR_MAP });
   let t = 0;
@@ -336,7 +328,7 @@
       retarget: 0.2,
       state: dead ? 'dead' : 'wander',
       pellet: null,
-      faceHold: 0,
+      faceHold: 0, yaw: 1, pitch: 0, stroke: Math.random(),
       coinTimer: opt.coinTimer ?? rnd(6, 12),
       petCooldown: opt.petCooldown ?? rnd(7, 14),
       puffTimer: 0,
@@ -378,10 +370,9 @@
       totalPet: 0,
       totalCoins: 0,
     };
-    const reef = ART_STYLE === 'reef';
-    addFishTo(s, 'clown', { nickname: '橙橙', coinTimer: 4.5, petCooldown: 6, x: reef?134:190, y: reef?124:132 });
-    addFishTo(s, 'blue', { nickname: '蓝波', coinTimer: 6.5, petCooldown: 10, x: reef?239:296, y: reef?78:108 });
-    addFishTo(s, 'yellow', { nickname: '金条', coinTimer: 8.5, petCooldown: 12, x: reef?367:244, y: reef?120:164 });
+    addFishTo(s, 'clown', { nickname: '橙橙', coinTimer: 4.5, petCooldown: 6, x: 134, y: 124 });
+    addFishTo(s, 'blue', { nickname: '蓝波', coinTimer: 6.5, petCooldown: 10, x: 239, y: 78 });
+    addFishTo(s, 'yellow', { nickname: '金条', coinTimer: 8.5, petCooldown: 12, x: 367, y: 120 });
     return s;
   }
 
@@ -950,11 +941,7 @@
   // 文本 / 面板绘制
   // ------------------------------------------------------------------
   function fontStr(size) {
-    if (IS_LOWPOLY) {
-      // 低多边形风格使用现代无衬线字体，不加载像素字体
-      return `${IS_LOWPOLY ? '500 ' : ''}${size}px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif`;
-    }
-    return `${size}px ${fontOk ? 'FusionPixel, ' : ''}"Microsoft YaHei", "PingFang SC", sans-serif`;
+    return `500 ${size}px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif`;
   }
 
   function measureText(str, size = 12) {
@@ -981,7 +968,7 @@
     ctx.restore();
   }
 
-  /** 切角像素矩形：用两个交叠矩形做出 45° 像素切角 */
+  // 面板色调
   function shadeColor(hex, amt) {
     if (typeof hex !== 'string' || hex[0] !== '#' || (hex.length !== 7 && hex.length !== 4)) return hex;
     let h = hex.slice(1);
@@ -999,18 +986,11 @@
     x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
     if (w <= 0 || h <= 0) return;
     ctx.fillStyle = color;
-    if (IS_LOWPOLY) {
-      if (cut <= 0) { ctx.fillRect(x, y, w, h); return; }
-      const r = Math.min(w / 2, h / 2, Math.max(2, cut * 2));
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      ctx.fill();
-      return;
-    }
-    const c = Math.min(cut, Math.floor(w / 2), Math.floor(h / 2));
-    if (c <= 0) { ctx.fillRect(x, y, w, h); return; }
-    ctx.fillRect(x + c, y, w - 2 * c, h);
-    ctx.fillRect(x, y + c, w, h - 2 * c);
+    if (cut <= 0) { ctx.fillRect(x, y, w, h); return; }
+    const r = Math.min(w / 2, h / 2, Math.max(2, cut * 2));
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
   }
 
   function panel(x, y, w, h, opt = {}) {
@@ -1018,42 +998,30 @@
     const border = opt.border || '#05111d';
     const cut = opt.cut ?? 3;
     const shadow = opt.shadow !== false;
-    if (IS_LOWPOLY) {
-      // 低多边形风格：圆润玻璃卡片 + 柔和投影 + 纵向渐变
-      const r = Math.min(w / 2, h / 2, Math.max(6, cut * 2.2));
-      if (shadow) {
-        ctx.save();
-        ctx.shadowColor = 'rgba(2,8,18,0.50)';
-        ctx.shadowBlur = 16;
-        ctx.shadowOffsetY = 5;
-        ctx.fillStyle = border;
-        ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
-        ctx.restore();
-      } else {
-        ctx.fillStyle = border;
-        ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
-      }
-      const g = ctx.createLinearGradient(0, y, 0, y + h);
-      g.addColorStop(0, shadeColor(fill, 0.13));
-      g.addColorStop(0.45, fill);
-      g.addColorStop(1, shadeColor(fill, -0.14));
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.roundRect(x + 1.6, y + 1.6, w - 3.2, h - 3.2, Math.max(0, r - 1.6)); ctx.fill();
-      if (opt.hi !== false) {
-        ctx.strokeStyle = 'rgba(180,240,255,0.16)';
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.roundRect(x + 2.6, y + 2.6, w - 5.2, h - 5.2, Math.max(0, r - 2.4)); ctx.stroke();
-      }
-      return;
+    // 圆润玻璃卡片 + 柔和投影 + 纵向渐变
+    const r = Math.min(w / 2, h / 2, Math.max(6, cut * 2.2));
+    if (shadow) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(2,8,18,0.50)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 5;
+      ctx.fillStyle = border;
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = border;
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
     }
-    if (shadow) pxRect(x + 3, y + 4, w, h, 'rgba(2,8,18,0.42)', cut);
-    pxRect(x, y, w, h, border, cut);
-    pxRect(x + 2, y + 2, w - 4, h - 4, fill, Math.max(0, cut - 1));
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, shadeColor(fill, 0.13));
+    g.addColorStop(0.45, fill);
+    g.addColorStop(1, shadeColor(fill, -0.14));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.roundRect(x + 1.6, y + 1.6, w - 3.2, h - 3.2, Math.max(0, r - 1.6)); ctx.fill();
     if (opt.hi !== false) {
-      ctx.fillStyle = 'rgba(165,235,248,0.22)';
-      ctx.fillRect(x + cut + 1, y + 2, w - 2 * cut - 2, 1);
-      ctx.fillStyle = 'rgba(0,0,0,0.26)';
-      ctx.fillRect(x + cut + 1, y + h - 3, w - 2 * cut - 2, 1);
+      ctx.strokeStyle = 'rgba(180,240,255,0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(x + 2.6, y + 2.6, w - 5.2, h - 5.2, Math.max(0, r - 2.4)); ctx.stroke();
     }
   }
 
@@ -1102,7 +1070,7 @@
       const sp = SP.FISH[f.species];
       const puff = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
       const g = fishDrawScale(f);
-      const hw = (puff ? 32 : sp.w) * 0.95 * g;
+      const hw = (puff ? 32 : sp.w) * 0.95 * g * (f.dead?1:Math.max(.56,f.yaw??1));
       const hh = (puff ? 32 : sp.h) * 0.82 * g;
       const bob = f.dead ? 0 : fishBob(f) * g;
       const dx = (x - f.x) / Math.max(8, hw);
@@ -1121,7 +1089,29 @@
   }
 
   function fishBob(f) {
-    return Math.round(Math.sin(t * 2.5 + f.phase) * 1.1);
+    const def=SPECIES[f.species];
+    return Math.sin(t*def.bobRate+f.phase)*def.bobAmp;
+  }
+
+  // 转向先收窄侧影，再换朝向；接近竖直游动时沿用上一次的方向。
+  function updatePose(f,dt) {
+    if (f.dead) return;
+    const def=SPECIES[f.species];
+    const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
+    const upright=['seahorse','jelly','mermaid'].includes(f.species);
+    f.stroke=((f.stroke ?? 0)+dt*def.rate*(.075+.16*effort))%1;
+    const vertical=clamp(f.vy/def.speed,-1,1);
+    const tilt=vertical*(upright ? .08 : .29)*f.facing;
+    f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
+    const reversing=f.vx*f.facing < -Math.max(2.8,def.speed*.14);
+    f.faceHold=reversing ? f.faceHold+dt : 0;
+    const turning=f.faceHold>.055;
+    f.yaw=clamp((f.yaw??1)+dt*(turning?-5.8:4.7),.29,1);
+    if(turning && f.yaw<=.29){
+      f.facing*=-1;
+      f.faceHold=0;
+      f.pitch*=-1;
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1763,13 +1753,6 @@
       f.y += f.vy * dt;
       f.x = clamp(f.x, TANK_VIEW.x + halfW, TANK_VIEW.x + TANK_VIEW.w - halfW);
       f.y = clamp(f.y, TANK_VIEW.y + 12, Math.min(204, WORLD.sandTop(f.x) - 11));
-      if (Math.abs(f.vx) > 2.8) {
-        const dir = f.vx > 0 ? 1 : -1;
-        if (dir !== f.facing) {
-          f.faceHold += dt;
-          if (f.faceHold > 0.09) { f.facing = dir; f.faceHold = 0; }
-        } else f.faceHold = 0;
-      }
       return;
     }
 
@@ -1809,11 +1792,26 @@
     const dl = Math.hypot(dx, dy);
     if (dl > 1.55) { dx /= dl; dy /= dl; }
     const stateSeek = f.state === 'seek';
-    const k = Math.min(1, dt * (stateSeek ? 5.2 : 2.2));
+    const k = 1-Math.exp(-dt*(stateSeek ? 5.6 : 2.35));
     let dvx = dx * speed;
     let dvy = dy * speed;
     if (f.state === 'wander' && !fleeing) {
-      dvy += Math.sin(t * def.bobRate + f.phase) * def.bobAmp * (def.speed * 0.32);
+      // 顺势滑行并提前绕开玻璃，近目标缓行。主动觅食、躲避和巡游不受影响。
+      const phase=t*def.bobRate+f.phase;
+      const coast=.86+.17*Math.sin(phase*.74);
+      const approach=clamp(len/38,.48,1);
+      const vertical=f.species==='seahorse'||f.species==='jelly';
+      const arc=Math.sin(phase*.51)*Math.min(1,len/45);
+      dvx=(dvx-dy*speed*arc*.24)*coast*approach;
+      dvy=(dvy+dx*speed*arc*.37)*coast*approach;
+      dvy+=Math.sin(phase)*def.bobAmp*def.speed*(vertical ? .3 : .12);
+      if (f.species==='jelly') dvy-=Math.sin(f.stroke*Math.PI*2)*5;
+      const clearance=dvx>0?maxX-f.x:f.x-minX;
+      if(clearance<24){
+        dvx*=clamp(clearance/24,0,1);
+        dvy+=(f.y>(topMin+def.yMax)/2?-1:1)*speed*.46*(1-clamp(clearance/24,0,1));
+        if(clearance<9) f.retarget=0;
+      }
     }
     f.vx += (dvx - f.vx) * k;
     f.vy += (dvy - f.vy) * k;
@@ -1825,15 +1823,6 @@
     const lowLimit = f.state === 'seek' && f.pellet ? Math.min(WORLD.sandTop(f.x) - 6, TANK_VIEW.y + TANK_VIEW.h - 22) : Math.min(204, WORLD.sandTop(f.x) - 11);
     if (f.y > lowLimit) { f.y = lowLimit; if (f.vy > 0) f.vy *= -0.25; }
     f.y = Math.max(TANK_VIEW.y + 12, f.y);
-
-    // 朝向：短暂保持，避免原地抖动
-    if (Math.abs(f.vx) > 2.8) {
-      const dir = f.vx > 0 ? 1 : -1;
-      if (dir !== f.facing) {
-        f.faceHold += dt;
-        if (f.faceHold > 0.09) { f.facing = dir; f.faceHold = 0; }
-      } else f.faceHold = 0;
-    }
 
     // 掠食者追上猎物 → 一口吞掉
     if (f.state === 'hunt' && f.huntTarget && !f.huntTarget.dead) {
@@ -1871,7 +1860,7 @@
     f.bubbleTimer -= dt;
     if (f.bubbleTimer <= 0) {
       f.bubbleTimer = rnd(6, 12);
-      spawnBubble(f.x + f.facing * (SP.FISH[f.species].w * 0.7), f.y - 6, { size: pick([6, 6, 8]), vy: -rnd(12, 22), wob: rnd(2, 5) });
+      spawnBubble(f.x + f.facing * SP.FISH[f.species].w * fishDrawScale(f) * (f.yaw??1), f.y - 6, { size: pick([6, 6, 8]), vy: -rnd(12, 22), wob: rnd(2, 5) });
     }
   }
 
@@ -2087,8 +2076,8 @@
       xMin = 72; xMax = W - 72; yMin = Math.max(def.yMin, 78); yMax = def.yMax - 4;
     }
     if (xMax < xMin + 20) { const mid = (xMin + xMax) / 2; xMin = mid - 10; xMax = mid + 10; }
-    // 随机取 6 个候选点，优先选择离其他小鱼最远的一处，让鱼群自然散开不扎堆
-    let bestX = rnd(xMin, xMax), bestY = rnd(yMin, yMax), bestScore = -1;
+    // 同时考虑鱼群间距、惯性方向和可用转弯空间。
+    let bestX = rnd(xMin, xMax), bestY = rnd(yMin, yMax), bestScore = -Infinity;
     for (let k = 0; k < 6; k++) {
       const cx = rnd(xMin, xMax);
       const cy = rnd(yMin, yMax);
@@ -2098,7 +2087,12 @@
         const d = Math.hypot(o.x - cx, (o.y - cy) * 1.35);
         if (d < nearest) nearest = d;
       }
-      if (nearest > bestScore) { bestScore = nearest; bestX = cx; bestY = cy; }
+      const forward=(cx-f.x)*f.facing;
+      const room=f.facing>0?xMax-f.x:f.x-xMin;
+      const distance=Math.hypot(cx-f.x,cy-f.y);
+      const score=Math.min(95,nearest)+clamp(forward/2,-28,35)*clamp(room/54,0,1)
+        -Math.abs(distance-def.speed*4)*.25-Math.max(0,38-distance);
+      if(score>bestScore){ bestScore=score; bestX=cx; bestY=cy; }
     }
     f.tx = bestX;
     f.ty = bestY;
@@ -2195,10 +2189,10 @@
   function drawTurtle() {
     if (!turtle.active) return;
     const sp = SP.FISH.turtle;
-    const idx = sp.lookup[((Math.floor(t * 4.6 + turtle.phase * 3) % 4) + 4) % 4];
+    const idx = Math.floor((t*.68+turtle.phase)%1*sp.frames.length);
     const dw = sp.w * 2, dh = sp.h * 2;
-    const bob = Math.round(Math.sin(t * 1.6 + turtle.phase) * 2);
-    const cxp = Math.round(turtle.x), cyp = Math.round(turtle.y + bob);
+    const bob = Math.sin(t * 1.6 + turtle.phase) * 2;
+    const cxp = turtle.x, cyp = turtle.y + bob;
     ctx.save();
     ctx.translate(cxp, cyp);
     ctx.scale(turtle.dir * CREATURE_SCALE, CREATURE_SCALE);
@@ -2209,76 +2203,16 @@
   // ------------------------------------------------------------------
   // 夜晚小事件：偶尔飘来的发光宝箱（沿用海龟访客的出现方式）
   // ------------------------------------------------------------------
-  const CHEST_SPR = (IS_LOWPOLY && LOW_ART && LOW_ART.chest) ? LOW_ART.chest : (() => {
-    const p = new SP.Painter(28, 22);
-    // 箱盖拱形
-    p.rect(4, 3, 20, 4, '#b96b2d');
-    p.rect(5, 2, 18, 2, '#d58a3f');
-    p.rect(6, 1, 16, 1, '#e8a556');
-    p.rect(7, 3, 8, 1, '#f1bb6c');
-    // 箱身
-    p.rect(3, 11, 22, 9, '#7a451d');
-    p.rect(4, 12, 20, 7, '#8f5324');
-    p.rect(4, 17, 20, 2, '#6a3a17');
-    // 金色竖带
-    p.rect(6, 4, 2, 16, '#f2c23e');
-    p.rect(6, 4, 1, 16, '#ffe98a');
-    p.rect(20, 4, 2, 16, '#f2c23e');
-    p.rect(20, 4, 1, 16, '#ffe98a');
-    // 盖缝金边
-    p.rect(3, 10, 22, 2, '#ffd24a');
-    p.rect(3, 10, 22, 1, '#fff0a4');
-    // 锁扣
-    p.rect(12, 9, 4, 6, '#f2c23e');
-    p.rect(13, 10, 2, 3, '#6b3d12');
-    p.rect(13, 12, 2, 2, '#fff0a4');
-    p.px(4, 12, '#ffe98a');
-    p.px(23, 12, '#ffe98a');
-    return p.finish('#2a1408', (pp) => {
-      pp.px(6, 3, '#ffe6a8');
-      pp.px(13, 1, '#fff3c8');
-      pp.px(17, 21, '#ffd24a');
-    });
-  })();
-  const CHEST_DRAW_W = (IS_LOWPOLY && LOW_ART) ? 28 : (CHEST_SPR.logicalW || 28);
-  const CHEST_DRAW_H = (IS_LOWPOLY && LOW_ART) ? 22 : (CHEST_SPR.logicalH || 22);
-
-  // 自动喂食器小精灵：挂在缸壁右上方的投食机
-  const FEEDER_SPR = (IS_LOWPOLY && LOW_ART && LOW_ART.feeder) ? LOW_ART.feeder : (() => {
-    const p = new SP.Painter(24, 18);
-    p.rect(9, 0, 6, 2, '#203544');       // 顶部挂架
-    p.rect(3, 2, 18, 10, '#2b4d63');     // 机身
-    p.rect(4, 3, 16, 8, '#3d6b84');
-    p.rect(4, 3, 16, 1, '#7fb6cc');
-    p.rect(6, 5, 7, 5, '#0b2230');       // 储粮仓透明窗
-    p.rect(7, 6, 5, 3, '#d99a45');
-    p.rect(8, 6, 2, 1, '#ffd27a');
-    p.rect(15, 5, 4, 3, '#142d3d');      // 出料口与指示灯
-    p.rect(16, 6, 2, 1, '#9ff0b9');
-    p.rect(11, 12, 4, 3, '#1d3b4f');     // 出料嘴
-    p.rect(12, 14, 2, 2, '#0c1d29');
-    p.px(18, 9, '#ffd76a');
-    p.px(10, 16, '#e9b25e');
-    p.px(13, 17, '#e9b25e');
-    return p.finish('#0a1a26', (pp) => {
-      pp.px(5, 4, '#d9f4ff');
-      pp.px(16, 5, '#9ff0b9');
-      pp.px(12, 13, '#7fb6cc');
-    });
-  })();
-  const FEEDER_DRAW_W = (IS_LOWPOLY && LOW_ART) ? 24 : (FEEDER_SPR.logicalW || 24);
-  const FEEDER_DRAW_H = (IS_LOWPOLY && LOW_ART) ? 18 : (FEEDER_SPR.logicalH || 18);
+  const CHEST_SPR = SP.EXTRA.chest;
+  const CHEST_DRAW_W = 28, CHEST_DRAW_H = 22;
+  const FEEDER_SPR = SP.EXTRA.feeder;
+  const FEEDER_DRAW_W = 24, FEEDER_DRAW_H = 18;
 
   function drawFeeder() {
     if (!state || !state.autoFeeder) return;
     const fp = feederPos();
     const x = Math.round(fp.x), y = Math.round(fp.y);
     ctx.drawImage(FEEDER_SPR, x, y, FEEDER_DRAW_W, FEEDER_DRAW_H);
-    // 工作中的指示灯呼吸闪烁（低多边形精灵自带灯，不再叠像素块）
-    if (!IS_LOWPOLY && Math.sin(t * 3.2) > -0.3) {
-      ctx.fillStyle = '#b6ffd0';
-      ctx.fillRect(x + 16, y + 6, 2, 2);
-    }
   }
 
   function spawnChest(x, y, dir) {
@@ -2410,11 +2344,11 @@
       }
     }
     if (state.decor.gundam) {
-      // 高达残骸偶尔迸出电子火花
+      // 探机残骸偶尔迸出电子火花
       amb.gundam -= dt;
       if (amb.gundam <= 0) {
         amb.gundam = rnd(2.4, 4.6);
-        spawnSparkles(...layout.point('gundam',238,172),1,2,{size:7});
+        spawnSparkles(...layout.point('gundam',246,186),1,2,{size:7});
       }
     }
     if (state.decor.clam) {
@@ -2477,7 +2411,10 @@
     updatePellets(dt);
     shrimp.update(dt, pellets, t);
     assignFeeders();
-    for (const f of state.fish.slice()) updateFish(f, dt);
+    for (const f of state.fish.slice()) {
+      updateFish(f, dt);
+      updatePose(f, dt);
+    }
     updateBreeding(dt);
     updateHearts(dt);
     updatePredation(dt);
@@ -2508,16 +2445,6 @@
   // ==================================================================
   // 场景绘制
   // ==================================================================
-  function drawFanCoral() {
-    const sway = Math.round(Math.sin(t * 0.9 + 0.4) * 0.8);
-    ctx.drawImage(DECOR_SPR.fanCoral, 56 + sway, 184);
-  }
-
-  function drawRocks() {
-    ctx.drawImage(DECOR_SPR.rockLeft, 0, 193);
-    ctx.drawImage(DECOR_SPR.rockRight, 394, 196);
-  }
-
   function drawPellets() {
     for (const p of pellets) {
       if (p.resting && p.life < 6) {
@@ -2531,41 +2458,26 @@
   }
 
   function drawCrown(cx, topY) {
-    if (IS_LOWPOLY) {
-      ctx.save();
-      ctx.translate(cx, topY);
-      ctx.fillStyle = '#ffd24a';
-      ctx.strokeStyle = 'rgba(120,72,8,0.65)';
-      ctx.lineWidth = 0.6;
-      ctx.beginPath();
-      ctx.moveTo(-5.2, 4.6); ctx.lineTo(-5.6, -0.6); ctx.lineTo(-2.6, 1.6); ctx.lineTo(0, -2.2);
-      ctx.lineTo(2.6, 1.6); ctx.lineTo(5.6, -0.6); ctx.lineTo(5.2, 4.6);
-      ctx.closePath();
-      const cg = ctx.createLinearGradient(0, -2, 0, 5);
-      cg.addColorStop(0, '#fff3a8'); cg.addColorStop(0.55, '#ffd24a'); cg.addColorStop(1, '#e09a1e');
-      ctx.fillStyle = cg;
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ff6b95';
-      ctx.beginPath(); ctx.arc(0, 2.2, 1.05, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#8fe8ff';
-      ctx.beginPath(); ctx.arc(-3.2, 2.6, 0.7, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(3.2, 2.6, 0.7, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-      return;
-    }
-    ctx.fillStyle = '#081726';
-    ctx.fillRect(cx - 5, topY - 1, 10, 8);
-    ctx.fillStyle = '#ffd23f';
-    ctx.fillRect(cx - 4, topY + 1, 8, 4);
-    ctx.fillRect(cx - 4, topY, 1, 2);
-    ctx.fillRect(cx - 1, topY, 2, 2);
-    ctx.fillRect(cx + 3, topY, 1, 2);
-    ctx.fillStyle = '#fff0a0';
-    ctx.fillRect(cx - 3, topY + 1, 6, 1);
-    ctx.fillStyle = '#ff5c8a';
-    ctx.fillRect(cx - 1, topY + 2, 1, 1);
-    ctx.fillRect(cx + 1, topY + 2, 1, 1);
+    ctx.save();
+    ctx.translate(cx, topY);
+    ctx.fillStyle = '#ffd24a';
+    ctx.strokeStyle = 'rgba(120,72,8,0.65)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(-5.2, 4.6); ctx.lineTo(-5.6, -0.6); ctx.lineTo(-2.6, 1.6); ctx.lineTo(0, -2.2);
+    ctx.lineTo(2.6, 1.6); ctx.lineTo(5.6, -0.6); ctx.lineTo(5.2, 4.6);
+    ctx.closePath();
+    const cg = ctx.createLinearGradient(0, -2, 0, 5);
+    cg.addColorStop(0, '#fff3a8'); cg.addColorStop(0.55, '#ffd24a'); cg.addColorStop(1, '#e09a1e');
+    ctx.fillStyle = cg;
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ff6b95';
+    ctx.beginPath(); ctx.arc(0, 2.2, 1.05, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8fe8ff';
+    ctx.beginPath(); ctx.arc(-3.2, 2.6, 0.7, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(3.2, 2.6, 0.7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   // ------------------------------------------------------------------
@@ -2717,7 +2629,7 @@
       ctx.beginPath();
       ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
       ctx.fill();
-      // 像素风双层光环：内圈实线 + 外圈旋转虚线
+      // 双层光环：内圈实线 + 外圈旋转虚线
       ctx.strokeStyle = b.mermaid ? 'rgba(255,228,152,0.95)' : 'rgba(255,186,214,0.92)';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -2758,7 +2670,7 @@
     const fishTops = new Map();
     for (const f of fishOrder) {
       const sp = SP.FISH[f.species];
-      const idx = sp.lookup[((Math.floor(t * SPECIES[f.species].rate + f.phase * 3) % 4) + 4) % 4];
+      const idx = f.dead ? 0 : Math.floor((f.stroke||0)*sp.frames.length);
       const puffed = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
       const frame = habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
       const g = fishDrawScale(f);
@@ -2766,8 +2678,8 @@
       const sh = puffed ? 32 : sp.h;
       const dw = sw * 2 * g, dh = sh * 2 * g;
       const bob = f.dead ? 0 : fishBob(f) * g;
-      const cxp = Math.round(f.x);
-      const cyp = Math.round(f.y + bob);
+      const cxp = f.x;
+      const cyp = f.y + bob;
 
       if (f.dead) {
         // 死鱼：肚皮朝上、颜色发灰发淡，靠近水面随水轻漂
@@ -2788,7 +2700,8 @@
       if (f.coverTime > 0) ctx.globalAlpha = 0.38;
       if (f.genes.color === '星辉') { ctx.shadowColor = '#51ffed'; ctx.shadowBlur = 9; }
       ctx.translate(cxp, cyp);
-      ctx.scale(f.facing < 0 ? -g : g, g);
+      ctx.rotate(f.pitch||0);
+      ctx.scale(f.facing*g*(f.yaw??1),g);
       const baseDw = sw * 2, baseDh = sh * 2;
       ctx.drawImage(frame, -Math.floor(baseDw / 2), -Math.floor(baseDh / 2), baseDw, baseDh);
       ctx.restore();
@@ -2901,8 +2814,8 @@
       }
     }
     if (state.decor.gundam) {
-      // 高达残骸的绿色电子眼
-      const [gx,gy] = layout.point('gundam',238,173);
+      // 探机残骸的绿色电子眼
+      const [gx,gy] = layout.point('gundam',246,186);
       const gg = ctx.createRadialGradient(gx,gy,1,gx,gy,16);
       gg.addColorStop(0, `rgba(90,255,150,${0.55 * n})`);
       gg.addColorStop(1, 'rgba(60,255,140,0)');
@@ -2995,7 +2908,7 @@
   }
 
   function drawScene() {
-    ctx.imageSmoothingEnabled = SMOOTH;
+    ctx.imageSmoothingEnabled = true;
     ctx.clearRect(0, 0, W, H);
     // 海水、小鱼、装饰、光效全部裁在玻璃口内；最后再叠上缸体
     ctx.save();
@@ -3005,27 +2918,20 @@
     resetLabels();
     WORLD.drawBackdrop(ctx, t, light);
     scoopTargets.length = 0;
-    WORLD.drawBackPlants(ctx, t, null);
     layout.draw(false,t);
-    if (ART_STYLE !== 'reef') drawFanCoral();
-    if (ART_STYLE !== 'reef') drawRocks();
     drawTurtle();
     drawChest();
     drawPellets();
-    // 黄昏暖色只染背景与远景，之后画的小鱼保持原色（橙黄鱼在黄昏也清晰醒目）
-    WORLD.drawDuskTint(ctx, light, t);
     drawHeartFx();
     drawFishAll();
     drawBreedingFx();
     layout.draw(true,t);
-    shrimp.draw(ctx, WORLD.sandTop, t, WORLD.drawShrimp, CREATURE_SCALE);
+    shrimp.draw(ctx, WORLD.shrimpFloor, t, WORLD.drawShrimp, CREATURE_SCALE);
     drawFeeder();
-    WORLD.drawForeground(ctx, t);
     WORLD.drawLighting(ctx, light, t);
     drawNightGlow();
     drawParticles();
     drawFxCoins();
-    WORLD.drawGlass(ctx, t, light);
     layoutAndDrawLabels();
     drawFloats();
     ctx.restore();
@@ -3050,111 +2956,26 @@
     addHot(id, x, y, w, h);
   }
 
-  function drawSpeakerIcon(cx, cy, muted) {
-    if (IS_LOWPOLY) {
-      const col = muted ? '#7f98a6' : '#e9f6f7';
-      ctx.save();
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(cx - 4.6, cy - 1.4); ctx.lineTo(cx - 2.4, cy - 1.4); ctx.lineTo(cx + 0.4, cy - 3.8);
-      ctx.lineTo(cx + 0.4, cy + 3.8); ctx.lineTo(cx - 2.4, cy + 1.4); ctx.lineTo(cx - 4.6, cy + 1.4);
-      ctx.closePath(); ctx.fill();
-      ctx.lineCap = 'round';
-      if (!muted) {
-        ctx.strokeStyle = col; ctx.lineWidth = 1.1;
-        ctx.beginPath(); ctx.arc(cx + 0.8, cy, 2.4, -0.75, 0.75); ctx.stroke();
-        ctx.strokeStyle = 'rgba(233,246,247,0.65)'; ctx.lineWidth = 0.9;
-        ctx.beginPath(); ctx.arc(cx + 0.8, cy, 4.2, -0.65, 0.65); ctx.stroke();
-      } else {
-        ctx.strokeStyle = '#ff8f7a'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(cx - 4, cy + 4); ctx.lineTo(cx + 4.4, cy - 4); ctx.stroke();
-      }
-      ctx.restore();
-      return;
-    }
-    const col = muted ? '#7f98a6' : '#e9f6f7';
-    ctx.fillStyle = col;
-    ctx.fillRect(cx - 5, cy - 1, 2, 3);
-    ctx.fillRect(cx - 3, cy - 2, 2, 5);
-    ctx.fillRect(cx - 1, cy - 3, 2, 7);
-    if (!muted) {
-      ctx.fillRect(cx + 2, cy - 2, 1, 1);
-      ctx.fillRect(cx + 3, cy - 1, 1, 2);
-      ctx.fillRect(cx + 2, cy + 1, 1, 1);
-      ctx.fillRect(cx + 5, cy - 4, 1, 2);
-      ctx.fillRect(cx + 6, cy - 2, 1, 4);
-      ctx.fillRect(cx + 5, cy + 2, 1, 2);
-    } else {
-      ctx.fillStyle = '#ff8f7a';
-      for (let i = 0; i < 8; i++) ctx.fillRect(cx - 4 + i, cy + 4 - i, 2, 2);
-    }
-  }
-
-  function drawDotsIcon(cx, cy) {
-    ctx.fillStyle = '#e9f6f7';
-    if (IS_LOWPOLY) {
-      for (const dy of [-3.8, 0, 3.8]) { ctx.beginPath(); ctx.arc(cx, cy + dy, 1.25, 0, Math.PI * 2); ctx.fill(); }
-      return;
-    }
-    ctx.fillRect(cx - 1, cy - 4, 2, 2);
-    ctx.fillRect(cx - 1, cy - 1, 2, 2);
-    ctx.fillRect(cx - 1, cy + 2, 2, 2);
-  }
-
   function drawHUD() {
-    if (ART_STYLE === 'reef') {
-      ctx.save();
-      WORLD.drawTrim(ctx);
-      const ink={color:'#402c20',shadow:false};
-      ctx.drawImage(ICONS.coin,92,8);
-      txt(fmtNum(state.coins),108,8,ink);
-      ctx.drawImage(ICONS.food,154,7);
-      txt(state.food+'/'+state.foodMax,173,8,ink);
-      for(const [id,a,width] of [['hud:shop',384,42],['hud:sound',429,21],['hud:menu',453,22]]){
-        ctx.beginPath(); ctx.roundRect(a,5,width,17,3);
-        if(ui.hover===id){ctx.fillStyle='#ffefb8';ctx.fill();}
-        if(id==='hud:shop')ctx.stroke();
-        addHot(id,a,4,width,21);
-      }
-      txt('商店',393,8,ink);
-      txt(state.muted?'×':'♪',435,7,ink);
-      for(const a of [459,464,469]){
-        ctx.beginPath();ctx.arc(a,14,1.35,0,Math.PI*2);ctx.fillStyle='#432f23';ctx.fill();
-      }
-      ctx.restore();
-    } else {
-      // 左侧资源条
-      pxRect(5, 4, 114, 21, 'rgba(4,18,33,0.86)', 2);
-      pxRect(6, 5, 112, 19, 'rgba(10,38,57,0.76)', 1);
-      ctx.fillStyle = 'rgba(160,230,245,0.18)';
-      ctx.fillRect(9, 5, 106, 1);
-      ctx.drawImage(ICONS.coin, 9, 9);
-      txt(fmtNum(state.coins), 24, 8, { color: ui.coinPulse > 0 ? '#fff6bf' : '#ffe36a' });
-      ctx.fillStyle = 'rgba(190,230,238,0.34)';
-      ctx.fillRect(54, 9, 1, 2);
-      ctx.fillRect(54, 15, 1, 2);
-      ctx.drawImage(ICONS.food, 58, 7);
-      const foodFull = state.food >= state.foodMax;
-      txt(`${state.food}/${state.foodMax}`, 76, 8, { color: foodFull ? '#ffd9a0' : '#e9f6f7' });
-
-      // 商店按钮（暖金色，主行动点）
-      {
-        const id = 'hud:shop';
-        const hov = ui.hover === id;
-        pxRect(384, 4, 42, 21, '#04101b', 2);
-        pxRect(385, 5, 40, 19, hov ? '#ffe9a0' : '#f1bc3d', 1);
-        ctx.fillStyle = 'rgba(255,255,255,0.38)';
-        ctx.fillRect(388, 5, 34, 1);
-        ctx.fillStyle = 'rgba(130,74,10,0.35)';
-        ctx.fillRect(388, 22, 34, 1);
-        txt('商店', 405, 8, { align: 'center', color: '#2a1908', shadow: false });
-        addHot(id, 384, 4, 42, 21);
-      }
-
-      drawHudButton('hud:sound', 429, 4, 21, 21, () => drawSpeakerIcon(439, 14, state.muted));
-      drawHudButton('hud:menu', 453, 4, 22, 21, () => drawDotsIcon(464, 14));
-
+    ctx.save();
+    WORLD.drawTrim(ctx);
+    const ink={color:'#402c20',shadow:false};
+    ctx.drawImage(ICONS.coin,92,8);
+    txt(fmtNum(state.coins),108,8,ink);
+    ctx.drawImage(ICONS.food,154,7);
+    txt(state.food+'/'+state.foodMax,173,8,ink);
+    for(const [id,a,width] of [['hud:shop',384,42],['hud:sound',429,21],['hud:menu',453,22]]){
+      ctx.beginPath(); ctx.roundRect(a,5,width,17,3);
+      if(ui.hover===id){ctx.fillStyle='#ffefb8';ctx.fill();}
+      if(id==='hud:shop')ctx.stroke();
+      addHot(id,a,4,width,21);
     }
+    txt('商店',393,8,ink);
+    txt(state.muted?'×':'♪',435,7,ink);
+    for(const a of [459,464,469]){
+      ctx.beginPath();ctx.arc(a,14,1.35,0,Math.PI*2);ctx.fillStyle='#432f23';ctx.fill();
+    }
+    ctx.restore();
     // 顶部按钮的悬停说明
     if (!ui.modal && !ui.menu && HUD_TIPS[ui.hover]) {
       let label = HUD_TIPS[ui.hover];
@@ -3464,7 +3285,7 @@
       cy += 15;
     }
     cy += 4;
-    const credits = wrapText(IS_LOWPOLY ? '原创海洋美术与实时合成声音 · 界面使用系统字体' : '原创美术与声音 · 界面字体 Fusion Pixel Font (SIL OFL 1.1)', maxW);
+    const credits = wrapText('晴海绘卷 · 实时合成声音 · 界面使用系统字体', maxW);
     for (const line of credits) {
       txt(line, x + 14, cy, { color: '#7fa3b1' });
       cy += 14;
@@ -3472,21 +3293,13 @@
   }
 
   function drawCloseIcon(cx, cy, color = '#e8f4f4') {
-    if (IS_LOWPOLY) {
-      ctx.save();
-      ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx - 3.4, cy - 3.4); ctx.lineTo(cx + 3.4, cy + 3.4);
-      ctx.moveTo(cx + 3.4, cy - 3.4); ctx.lineTo(cx - 3.4, cy + 3.4);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-    ctx.fillStyle = color;
-    for (let i = -3; i <= 2; i++) {
-      ctx.fillRect(cx + i, cy + i, 2, 2);
-      ctx.fillRect(cx - 1 - i, cy + i, 2, 2);
-    }
+    ctx.save();
+    ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - 3.4, cy - 3.4); ctx.lineTo(cx + 3.4, cy + 3.4);
+    ctx.moveTo(cx + 3.4, cy - 3.4); ctx.lineTo(cx - 3.4, cy + 3.4);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // ------------------------------------------------------------------
@@ -3558,7 +3371,7 @@
     const py = Math.round(y + 1 + (22 - dh) / 2);
     cardGlow(x + w / 2, y + 12, 17, hov);
     ctx.save();
-    ctx.imageSmoothingEnabled = SMOOTH;
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(preview.sprite, px, py, dw, dh);
     ctx.restore();
 
@@ -3600,7 +3413,7 @@
       rockery: DECOR_SPR.rockery, gundam: DECOR_SPR.gundam,
     };
     const sprite = def.id === 'kelp' ? PREVIEW.kelpForest : spriteMap[def.id];
-    return { sprite, w: sprite.width, h: sprite.height, scale: Math.min(1.35, 58 / sprite.width, 36 / sprite.height) };
+    return { sprite, w: sprite.logicalW, h: sprite.logicalH };
   }
 
   function drawDecorCard(id, idx, y0, def, preview, affordable, owned, placed) {
@@ -3616,7 +3429,7 @@
     const py = Math.round(y + 1 + (22 - dh) / 2);
     cardGlow(x + w / 2, y + 12, 17, hov);
     ctx.save();
-    ctx.imageSmoothingEnabled = SMOOTH;
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(preview.sprite, px, py, dw, dh);
     ctx.restore();
     txt(def.name, x + w / 2, y + 23, { align: 'center', color: hov ? '#fff5d6' : '#e2f1f4' });
@@ -3651,7 +3464,7 @@
     const sc = Math.min(1.05, 25 / sp.w, 25 / sp.h);
     const dw = Math.round(sp.w * sc), dh = Math.round(sp.h * sc);
     ctx.save();
-    ctx.imageSmoothingEnabled = SMOOTH;
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(sp.frames[0], Math.round(x + 4 + (26 - dw) / 2), Math.round(y + 13 + (26 - dh) / 2), dw, dh);
     ctx.restore();
     txt(f.nickname, x + 33, y + 5, { color: hov ? '#fff5d6' : '#ffe9a8' });
@@ -3685,7 +3498,7 @@
     ctx.fillRect(x + 16, y + 14, 18, 2);
     ctx.fillRect(x + 48, y + 28, 24, 2);
     ctx.save();
-    ctx.imageSmoothingEnabled = SMOOTH;
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(WORLD.tankLayer(style), x + 6, y + 4, 88, 50);
     ctx.restore();
     txt(style.name, x + w / 2, y + 58, { align: 'center', color: hov ? '#fff5d6' : '#e2f1f4' });
@@ -3712,7 +3525,7 @@
     ctx.fillRect(x + 12, y + 16, 36, 2);
     ctx.fillRect(x + 58, y + 44, 30, 2);
     ctx.save();
-    ctx.imageSmoothingEnabled = SMOOTH;
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(FEEDER_SPR, x + 28, y + 24, 52, 39);
     ctx.restore();
     if (owned && Math.sin(t * 3.2) > -0.3) {
@@ -3927,33 +3740,7 @@
   }
 
   // 商店预览专用：海草森林小图（用 sprites 的 Painter 现画一个 32×30 的小景）
-  const PREVIEW = (IS_LOWPOLY && LOW_ART && LOW_ART.kelpForest) ? { kelpForest: LOW_ART.kelpForest } : (() => {
-    const p = new SP.Painter(34, 34);
-    // 三根海带
-    const stalk = (bx, h, pal) => {
-      for (let s = 0; s <= h; s += 2) {
-        const k = s / h;
-        const sway = Math.sin(s * 0.22 + bx) * 3.2 * k;
-        const cx = Math.round(bx + sway);
-        const y = 32 - s;
-        p.rect(cx - 1, y, 4, 3, pal[0]);
-        p.rect(cx, y, 2, 2, pal[1]);
-        p.px(cx, y, pal[2]);
-        if (s > 6 && s % 12 >= 4 && s % 12 < 9) {
-          const dir = (s / 12 | 0) % 2 === 0 ? 1 : -1;
-          for (let j = 0; j < 4; j++) {
-            p.rect(cx + dir * (2 + j), y - (j > 1 ? 1 : 0), 2, 2, j < 2 ? pal[1] : pal[2]);
-          }
-        }
-      }
-    };
-    stalk(9, 24, ['#0d3d47', '#2f9a63', '#8fdc8e']);
-    stalk(19, 29, ['#163a2c', '#5c9e45', '#cbea8b']);
-    stalk(28, 21, ['#0b3546', '#249086', '#7fe0c4']);
-    p.rect(8, 31, 11, 2, '#1b6b56');
-    p.rect(24, 31, 8, 2, '#14616b');
-    return { kelpForest: p.finish('#061a24') };
-  })();
+  const PREVIEW = SP.EXTRA;
 
   // ------------------------------------------------------------------
   // 菜单（⋯ 按钮 / 右键）
@@ -4064,8 +3851,7 @@
   function getMenuItems() {
     const items = [
       { id: 'menu:sound', label: state.muted ? '音效：关' : '音效：开', accent: state.muted ? '#a8c0cc' : '#ffe08a' },
-      { id: 'menu:artstyle', label: ART_STYLE === 'reef' ? '美术：晴海绘卷' : IS_LOWPOLY ? '美术：低多边形' : '美术：像素', accent: IS_LOWPOLY ? '#bfeaff' : '#ffd76a' },
-      ...(ART_STYLE==='reef' ? [{id:'menu:scene',label:'场景：'+WORLD.sceneName+'  ›',accent:'#ffdb89'}] : []),
+      {id:'menu:scene',label:'场景：'+WORLD.sceneName+'  ›',accent:'#ffdb89'},
       { id: 'menu:help', label: '玩法说明' },
       { id: 'menu:layout', label: '自由造景', accent:'#98e9cb' },
       { id: 'menu:prefs', label: '设置与存档', accent:'#98e9cb' },
@@ -4088,7 +3874,7 @@
 
   function menuLayout() {
     const items = getMenuItems();
-    const w = 156, rowH = isDesktop && ART_STYLE==='reef' ? 19 : 20, sepH = 7, pad = 5;
+    const w = 156, rowH = 20, sepH = 7, pad = 5;
     const header = ui.menu && ui.menu.header && !isDesktop ? 22 : 0;
     let h = pad * 2 + header;
     for (const it of items) h += it.sep ? sepH : rowH;
@@ -4319,7 +4105,7 @@
     AUDIO.sfx('buy');
     decorPlaceFx(id);
     if (id === 'gundam') {
-      notify('高达残骸入缸！夜里它的电子眼还会发光～（再点一下可收起）', 'ok');
+      notify('探机残骸入缸！夜里它的电子眼还会发光～（再点一下可收起）', 'ok');
       return;
     }
     notify(`${def.name}摆好啦！所有小鱼吐金币的速度 +6%`, 'ok');
@@ -4431,11 +4217,6 @@
       case 'menu:sound': toggleSound(); break;
       case 'menu:scene':
         WORLD.nextScene(); ui.menu=null; AUDIO.sfx('click'); break;
-      case 'menu:artstyle':
-        ui.menu = null;
-        if (window.setAQArtStyle) window.setAQArtStyle(({reef:'pixel',pixel:'lowpoly',lowpoly:'reef'})[ART_STYLE]);
-        else location.reload();
-        break;
       case 'menu:prefs':
         ui.menu = null; ui.modal = 'prefs'; selectedBackup=0; refreshBackups(); break;
       case 'menu:layout':
@@ -4685,19 +4466,20 @@
   // ------------------------------------------------------------------
   function renderSheet() {
     sheetMode = true;
-    ctx.imageSmoothingEnabled = SMOOTH;
+    ctx.imageSmoothingEnabled = true;
     ctx.fillStyle = '#103a50';
     ctx.fillRect(0, 0, W, H);
-    // 网格 4 列 × 9 行，每格 120×30，原生 1× 像素绘制
+    // 每种生物展示一个姿态，完整展示全部造景和设备。
     const cells = [];
     for (const id of [...SPECIES_ORDER, 'turtle', 'mermaid']) {
       const sp = SP.FISH[id];
-      for (let f = 0; f < 3; f++) cells.push(sp.frames[f]);
-      if (id === 'puffer') for (let f = 0; f < 3; f++) cells.push(sp.puff[f]);
+      cells.push(sp.frames[0]);
+      if (id === 'puffer') cells.push(sp.puff[0]);
     }
-    for (const k of ['fanCoral', 'coralGarden', 'bubbler', 'clam', 'rockLeft', 'rockRight', 'iwagumi', 'driftwood', 'carpet', 'mossTree', 'holland', 'bigBranch', 'rockery', 'gundam']) cells.push(DECOR_SPR[k]);
-    for (const k of ['coin', 'food', 'heart', 'pellet', 'starfish', 'shell']) cells.push(ICONS[k]);
-    const cols = 4, cw = 120, ch = 30;
+    for (const k of ['coralGarden', 'bubbler', 'clam', 'iwagumi', 'driftwood', 'carpet', 'mossTree', 'holland', 'bigBranch', 'rockery', 'gundam']) cells.push(DECOR_SPR[k]);
+    for (const k of ['coin', 'food', 'heart', 'pellet']) cells.push(ICONS[k]);
+    cells.push(SP.EXTRA.chest,SP.EXTRA.feeder,SP.EXTRA.kelpForest);
+    const cols = 6, cw = 80, ch = 45;
     cells.forEach((c, i) => {
       const col = i % cols, row = Math.floor(i / cols);
       const cx = col * cw + cw / 2, cy = row * ch + ch / 2;
@@ -5219,7 +5001,7 @@
       check('右下角宝箱已移除', !DECOR_SPR.chest, Object.keys(DECOR_SPR).join(','));
       check('所有鱼体型整体缩小（FISH_SCALE = 0.8）', FISH_SCALE === 0.8, FISH_SCALE);
       check('商店页签为小鱼 / 装饰 / 出售 / 鱼缸 / 设备（无繁殖页）', SHOP_TABS.map((t) => t.id).join(',') === 'fish,decor,sell,tank,device', SHOP_TABS.map((t) => t.id));
-      check('可购鱼种扩充到 15 种，5 种新鱼都有 3 帧原创精灵', SHOP_SPECIES.length === 15 && ['parrot', 'lantern', 'lionfish', 'eel', 'sunfish'].every((id) => SPECIES[id] && SP.FISH[id] && SP.FISH[id].frames.length === 3 && SP.FISH[id].w > 0), SHOP_SPECIES.map((id) => `${id}:${SP.FISH[id].w}x${SP.FISH[id].h}`));
+      check('可购鱼种扩充到 15 种，5 种新鱼都有多帧原创精灵', SHOP_SPECIES.length === 15 && ['parrot', 'lantern', 'lionfish', 'eel', 'sunfish'].every((id) => SPECIES[id] && SP.FISH[id] && SP.FISH[id].frames.length >= 12 && SP.FISH[id].w > 0), SHOP_SPECIES.map((id) => `${id}:${SP.FISH[id].w}x${SP.FISH[id].h}`));
 
       // 金币不足时买缸被拒绝
       const poor = buyOrEquipTank('modern');
@@ -5422,7 +5204,7 @@
       autoBreedEnabled = false; autoHuntEnabled = false;
       await wait(600);
       check('店铺共 5 个页签：小鱼 / 装饰 / 出售 / 鱼缸 / 设备（无繁殖页）', SHOP_TABS.map((t) => t.id).join(',') === 'fish,decor,sell,tank,device', SHOP_TABS.map((t) => t.id));
-      check('可购鱼种 15 种，5 种新鱼各 3 帧精灵', SHOP_SPECIES.length === 15 && ['parrot', 'lantern', 'lionfish', 'eel', 'sunfish'].every((id) => SPECIES[id] && SP.FISH[id] && SP.FISH[id].frames.length === 3), SHOP_SPECIES.map((id) => `${id}:${SP.FISH[id].w}x${SP.FISH[id].h}`));
+      check('可购鱼种 15 种，5 种新鱼各有多帧精灵', SHOP_SPECIES.length === 15 && ['parrot', 'lantern', 'lionfish', 'eel', 'sunfish'].every((id) => SPECIES[id] && SP.FISH[id] && SP.FISH[id].frames.length >= 12), SHOP_SPECIES.map((id) => `${id}:${SP.FISH[id].w}x${SP.FISH[id].h}`));
       check('规则常数：孕育 12 秒 / 成长 60 秒 / 掠食概率 22% / 美人鱼 1% / 饿死 6 小时', BREED_DURATION === 12 && GROW_SECONDS === 60 && PREDATION_CHANCE === 0.22 && MERMAID_CHANCE === 0.01 && FEED_SECONDS === 6 * 3600, { BREED_DURATION, GROW_SECONDS, PREDATION_CHANCE, MERMAID_CHANCE, FEED_SECONDS });
 
       // 商店小鱼页：15 张卡、没有繁殖入口
@@ -5736,19 +5518,7 @@
   }
 
   async function boot() {
-    // 字体加载：像素风格用 Fusion Pixel；低多边形风格用系统无衬线字体
-    if (IS_LOWPOLY) {
-      fontOk = false;
-    } else {
-      try {
-        await Promise.all([
-          document.fonts.load('12px FusionPixel', '摸鱼小缸 海底鱼店 0123456789'),
-          document.fonts.load('24px FusionPixel', '摸鱼小缸 海底鱼店 怎么玩'),
-        ]);
-        fontOk = document.fonts.check('12px FusionPixel');
-      } catch { fontOk = false; }
-    }
-
+    await WORLD.ready;
     api = window.aquarium || null;
     isDesktop = Boolean(api && api.isDesktop);
     if (isDesktop) document.body.classList.add('desktop');

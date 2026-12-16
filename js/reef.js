@@ -1,17 +1,68 @@
 'use strict';
 // 晴海绘卷。保持游戏逻辑尺寸，预绘独立尾鳍和胸鳍姿态。
-window.installReef = async function () {
+(() => {
   const picture = new Image();
   picture.src = 'reef.png';
-  await picture.decode();
-  const world = window.AQWorld;
+  const ready=picture.decode();
+  const TANK_VIEW={x:10,y:26,w:460,h:224};
+  function sandTop(x) {
+    return (
+      217 +
+      Math.sin(x * 0.019 + 0.7) * 3.0 +
+      Math.sin(x * 0.043 + 2.1) * 2.1 +
+      Math.sin(x * 0.011 + 4.0) * 1.2
+    );
+  }
+
+  function lightingAt(hour) {
+    let night, dusk;
+    if (hour >= 20 || hour < 5) night = 1;
+    else if (hour >= 18.5) night = (hour - 18.5) / 1.5;
+    else if (hour < 6.5) night = 1 - (hour - 5) / 1.5;
+    else night = 0;
+    night = clamp(night, 0, 1);
+    const bell = (h, center, half) => {
+      let d = Math.abs(h - center);
+      d = Math.min(d, 24 - d);
+      return clamp(1 - d / half, 0, 1);
+    };
+    dusk = Math.max(bell(hour, 18.35, 1.7), bell(hour, 6.1, 1.15) * 0.8);
+    dusk *= 1 - night * 0.72;
+    dusk = clamp(dusk, 0, 1);
+    const day = clamp(1 - night - dusk * 0.55, 0, 1);
+    let label = '白天';
+    if (night > 0.55) label = '夜晚';
+    else if (dusk > 0.45) label = '黄昏';
+    else if (hour >= 5 && hour < 8.5) label = '清晨';
+    return { night, dusk, day, label, hour };
+  }
+
+  const TANKS = {
+    classic: {
+      id: 'classic', shape: 'wood', name: '原木小缸', price: 0,
+      desc: '暖色原木缸体，浅色纸纹铭牌，最经典的摸鱼起点。',
+    },
+    glass: {
+      id: 'glass', shape: 'glass', name: '超白玻璃缸', price: 128,
+      desc: '通透的无框超白玻璃，细窄缸沿与淡青水光，干净清亮。',
+    },
+    modern: {
+      id: 'modern', shape: 'modern', name: '现代缸', price: 268,
+      desc: '哑光石墨极简缸框，暖白 LED 灯条配浅灰推拉门底柜。',
+    },
+    electronic: {
+      id: 'electronic', shape: 'electronic', name: '电子缸', price: 520,
+      desc: '曜石黑机身配冰蓝与品红霓虹灯带，底部带脉冲灯。',
+    },
+  };
+
+
   const sprites = window.AQSprites;
-  const {x,y,w,h} = world.TANK_VIEW;
+  const {x,y,w,h} = TANK_VIEW;
   function shape(c,d,color) {
     const path = new Path2D(d);
     c.fillStyle = color;
     c.fill(path);
-
   }
   // 参考图 C 中的侧面轮廓。坐标左朝向，缓存时镜像为游戏的右朝向。
   const designs = {
@@ -72,18 +123,24 @@ window.installReef = async function () {
     const fish=sprites.FISH[id];
     const [width,height]=design.size;
     fish.displayScale=id==='yellow'?1.58:1.45;
-    fish.frames=[0,1,-1].map(bend=>{
+    fish.frames=sprites.cycle.map((bend,i)=>{
       const frame=sprites.newCanvas(fish.w*5,fish.h*5);
       const ctx=frame.getContext('2d');
       ctx.translate(frame.width,0);
       ctx.scale(-frame.width/width,frame.height/height);
       const [u,v]=design.hinge;
       ctx.save();
-      ctx.translate(u,v); ctx.rotate(bend*.16);
+      ctx.translate(u,v); ctx.rotate(bend*.23);
       ctx.scale(1-Math.abs(bend)*.12,1); ctx.translate(-u,-v);
       for(const [color,d] of design.tail) shape(ctx,d,color);
       ctx.restore();
       for(const [color,d] of design.body) shape(ctx,d,color);
+      const flap=sprites.cycle[(i+4)%sprites.cycle.length];
+      const finY=id==='blue'?35:id==='clown'?34:46;
+      ctx.save();ctx.translate(38,finY);ctx.rotate(.26*flap);
+      shape(ctx,'M-4 0L13 1 10 7 2 10Z',id==='blue'?'#bed084':id==='clown'?'#ce642f':'#e3ab28');
+      shape(ctx,'M-4 0L13 1 3 4Z','#fff4bb91');
+      ctx.restore();
       ctx.translate(...design.eye);
       for(const [r,color] of [[3.9,'#deac65'],[2.85,'#19202a'],[.86,'#fffceb']]){
         ctx.fillStyle=color;
@@ -93,19 +150,20 @@ window.installReef = async function () {
     });
   }
 
-  function drawShrimp(ctx,t,nibble){
+  function drawShrimp(ctx,t,nibble,gait){
     ctx.translate(0,20);
     ctx.scale(.72,.72);
     ctx.lineCap='round';
     ctx.lineWidth=.94;
     for(let i=0;i<7;i++){
       const u=i*4-11;
-      const bend=3*Math.sin(t*(nibble?18:9)+i*1.7);
+      const bend=3*Math.sin(gait+i*1.7);
       ctx.beginPath(); ctx.moveTo(u,-10);
       ctx.lineTo(u+u*.32+bend,-7); ctx.lineTo(u*1.6+bend,1);
       ctx.strokeStyle=i%2?'#d79e6c':'#f4dcac'; ctx.stroke();
     }
-    ctx.translate(0,Math.sin(t*3)*.8);
+    ctx.translate(0,Math.sin(gait)*.75);
+    if(nibble)ctx.rotate(.21+.075*Math.sin(gait));
     shape(ctx,'M-30 -2L-21 -15 -11 -20 2 -18 22 -28 12 -11 0 -7 -13 -12Z','#b04936');
     shape(ctx,'M-21 -15L-11 -20 1 -18 22 -28 9 -16 -4 -14Z','#f39165');
     shape(ctx,'M-25 -10L-21 -15 -18 -10 -22 -7Z M-15 -18L-10 -20 -6 -10 -11 -11Z M-3 -19L2 -18 5 -9 1 -8Z M9 -22L22 -28 15 -20 11 -16Z','#fff0cf');
@@ -146,7 +204,7 @@ window.installReef = async function () {
   const scenes=[
     {id:'A',name:'浅海',beds:[[19,179,99,1],[93,191,43,1],[156,221,24,1],[451,183,96,-1],[391,201,39,-1]],sand:'M159 220 H344 L314 250 H165Z'},
     {id:'C',name:'石拱遗迹',beds:[[34,204,24,1],[105,218,17,1],[376,198,22,-1]],sand:'M116 219 L316 206 299 238 401 250 H124 L190 237Z'},
-    {id:'D',name:'洞窟',beds:[[28,229,94,1],[148,231,18,1],[451,246,86,-1]],sand:'M91 231 H410 V250 H91Z'}
+    {id:'D',name:'洞窟',beds:[[28,238,94,1],[148,235,18,1],[451,246,86,-1]],sand:'M91 231 H410 V250 H91Z'}
   ];
   for(const scene of scenes) scene.clip=new Path2D(scene.sand);
   const key='moyu-reef-scene';
@@ -168,92 +226,147 @@ window.installReef = async function () {
   function swell(u,t) {
     return sin(u*.047-t*1.17) + .54*sin(u*.102+t*.86);
   }
+  // 各场景的光源、入射角和透光率与岩壁开口相配。
+  const optics={
+    A:{source:92, spread:90, slope:-.56, intensity:1, tint:[255,231,158], reach:188},
+    C:{source:185,spread:68, slope:.43, intensity:.53,tint:[211,234,190], reach:152},
+    D:{source:138,spread:53, slope:.52, intensity:.42,tint:[141,217,240], reach:140}
+  };
+  const clamp=sprites.clamp;
+  const rand=n=>{const r=Math.sin(n*12.9898+78.233)*43758.5453;return r-Math.floor(r);};
+  const glints=Array.from({length:135},(_,i)=>({
+    a:rand(i)*488-5, b:Math.pow(rand(i+201),1.8), phase:6.28*rand(i+300),
+    length:5+rand(i+555)*23
+  }));
   function water(ctx,t,night,warm) {
+    const {source,spread,slope,intensity,tint,reach}=optics[scene.id];
+    const sun=source+5*swell(41,t*.5);
+    const rgb=tint.map((v,i)=>Math.round(v*(1-night)+[96,195,228][i]*night));
+    const color=alpha=>'rgba('+rgb.join(',')+','+alpha+')';
+    const strength=intensity*(1+warm*.4-night*.29);
     ctx.save();
     ctx.globalCompositeOperation='screen';
-    const shallow=scene.id==='A';
-    const source=shallow?95:177;
-    const sun = ctx.createRadialGradient(source,24,2,source,24,200);
-    sun.addColorStop(0,'#ffdd80');
-    sun.addColorStop(1,'#ffb64400');
-    ctx.globalAlpha=(.19+.28*warm)*(1-night)*(shallow?1:.35);
-    ctx.fillStyle=sun;
-    ctx.fillRect(x,y,w,h);
+    const halo=ctx.createRadialGradient(sun,y,1,sun,y,spread*1.8);
+    halo.addColorStop(0,color(.38));halo.addColorStop(.66,color(.08));halo.addColorStop(1,color(0));
+    ctx.globalAlpha=strength;
+    ctx.fillStyle=halo;ctx.fillRect(x,y,w,h);
 
-    // 随波峰移动的扇形光柱，远端逐渐消散。
-    const beam=ctx.createLinearGradient(0,y,0,168);
-    beam.addColorStop(0,'#ffdf91');
-    beam.addColorStop(.52,'#ffe79977');
-    beam.addColorStop(1,'#ffe79900');
-    const moon=ctx.createLinearGradient(0,y,0,150);
-    moon.addColorStop(0,'#68ebff');
-    moon.addColorStop(1,'#41cde000');
-    for(let i=0;i<11;i++){
-      const wave=swell(i*19,t);
-      const start=source-46+i*9+wave*4;
-      const breadth=3+5*(1+cos(i*3.7+t*.76));
-      const end=start+(shallow?-112:4)+i*6+12*swell(i*21,t*.66);
-      ctx.beginPath();
-      ctx.moveTo(start,y); ctx.lineTo(start+breadth,y);
-      ctx.lineTo(end+breadth*2.4,169); ctx.lineTo(end,169); ctx.closePath();
-      const strength=(.145+.075*wave)*(shallow?1:.56)*(1-i*.054);
-      ctx.fillStyle=beam; ctx.globalAlpha=strength*(1-night); ctx.fill();
-      ctx.fillStyle=moon; ctx.globalAlpha=strength*night; ctx.fill();
+    // 相邻水面碎光折射出不同长度的光束，越深越淡。
+    const ray=ctx.createLinearGradient(0,y,0,y+reach);
+    ray.addColorStop(0,color(.92));ray.addColorStop(.27,color(.51));
+    ray.addColorStop(.69,color(.13));ray.addColorStop(1,color(0));
+    ctx.fillStyle=ray;
+    for(let i=0;i<17;i++){
+      const seed=rand(i+42);
+      const u=sun+(seed-.5)*spread*1.52;
+      const wave=swell(u,t);
+      const a=u+wave*3;
+      const angle=slope+(seed-.5)*.51+.046*swell(u+8,t*.69);
+      const width=(1+rand(i+530)**2*15)*(1+.21*wave);
+      const tail=a+angle*reach;
+      ctx.globalAlpha=strength*(.055+.19*rand(i+3))*(.86+.29*wave);
+      ctx.beginPath();ctx.moveTo(a,y);ctx.lineTo(a+width,y);
+      ctx.lineTo(tail+width*1.74,y+reach);ctx.lineTo(tail,y+reach*.95);
+      ctx.fill();
     }
-    // 交错水面，每片反光的宽度、位置和亮度都随波相改变。
-    const localGlint='rgb('+Math.round(255-126*night)+',244,'+Math.round(167+67*night)+')';
-    for(let row=0;row<5;row++){
-      for(let i=-1;i<19;i++){
-        if(scene.id==='D' && (i<4 || i>11)) continue;
-        const u=i*28+row*13;
-        const a=swell(u+row*36,t);
-        const px=u+6*a, py=y+row*5.4+2*sin(i*4+row+t);
-        const r=13+5*cos(i*7+row*9+t*.87);
-        ctx.globalAlpha=(.14+.07*a)*(shallow?1:.35)*(1-row*.17)*(1-.38*night);
-        ctx.fillStyle=px<122 ? localGlint : '#85e4de';
-        ctx.beginPath(); ctx.moveTo(px-r,py); ctx.lineTo(px+3,py-4);
-        ctx.lineTo(px+r,py-2); ctx.lineTo(px-4,py+3+a); ctx.fill();
-      }
+    for(const {a,b,phase,length} of glints){
+      const u=a+5*swell(a+t,t*.77);
+      const falloff=Math.max(0,1-Math.abs(u-sun)/spread);
+      if(scene.id==='D'&&(u<130||u>352))continue;
+      const shimmer=.5+.5*sin(t*1.66+phase+.02*u);
+      const v=y+1+b*41+2.4*sin(phase+t*.8);
+      const r=length*(.46+.62*shimmer);
+      const rise=(.4+shimmer*1.8)*(1-.64*b);
+      const tilt=(scene.id==='A'?.18:-.13)+sin(phase+t*.57)*.15;
+      ctx.globalAlpha=strength*(.14+.64*falloff)*(1-b*.92)*(.35+.64*shimmer);
+      ctx.fillStyle=color(1);
+      ctx.beginPath();ctx.moveTo(u-r,v-r*tilt);
+      ctx.lineTo(u-r*.22,v-rise);ctx.lineTo(u+r*.31,v+r*.31*tilt-rise*.72);
+      ctx.lineTo(u+r,v+r*tilt);ctx.lineTo(u+r*.09,v+rise*.36);
+      ctx.lineTo(u-r*.24,v+rise*.84);ctx.fill();
     }
     ctx.restore();
   }
 
-  // 沿沙岸裁切焦散，避免照到前景石头。两组斜波线向近处展开。
-
+  // 沙面透视下的焦散：相位与波面一致，短而不连续的亮脊代替整片交叉网格。
+  const flecks=Array.from({length:154},(_,i)=>({
+    x:94+rand(i+48)*324, depth:rand(i+211), phase:rand(i+789)*6.28,
+    r:3+rand(i+415)*18, turn:rand(i+982)>.46?1:-1
+  }));
   function caustics(ctx,t,night) {
-    ctx.save();
-    ctx.clip(scene.clip);
-    ctx.globalCompositeOperation='screen';
-    const net=new Path2D();
-    for(const side of [-1,1]){
-      for(let i=-4;i<15;i++){
-        const u=i*39+side*11+8*sin(i*4.35+side+t*.62);
-        for(let j=-1;j<=10;j++){
-          const depth=j*3.8;
-          const phase=u+side*depth*2.24;
-          const px=phase+(u-240)*depth*.004+7*swell(phase+side*15,t)+3*cos(depth*.21+t+u);
-          const py=217+depth+2.2*sin(u*.13+t+depth*.29)+swell(phase,t);
-          if(j===-1) net.moveTo(px,py);
-          else net.lineTo(px,py);
-        }
-      }
-    }
-    ctx.lineJoin='round';
-    for(const [color,weight] of [['#ffc452',1-night],['#70ffef',night]]){
-      if(!weight) continue;
-      const g=ctx.createLinearGradient(0,217,0,250);
-      g.addColorStop(0,color+'00'); g.addColorStop(.38,color);
-      g.addColorStop(1,color+'94');
-      ctx.strokeStyle=g;
-      for(const [width,opacity] of [[7,.11],[3.5,.25],[1.55,.73]]){
-        ctx.lineWidth=width;
-        ctx.globalAlpha=weight*opacity*.54*(.9+.1*sin(t*1.8));
-        ctx.stroke(net);
-      }
+    const opt=optics[scene.id];
+    ctx.save();ctx.clip(scene.clip);ctx.globalCompositeOperation='screen';
+    const bottom=scene.id==='D'?230:scene.id==='C'?207:218;
+    const pool=ctx.createLinearGradient(0,bottom,0,250);
+    const cold=scene.id==='D'?1:night;
+    const rgb=[255-95*cold,227+10*cold,151+89*cold].map(Math.round).join(',');
+    pool.addColorStop(0,'rgba('+rgb+',0)');
+    pool.addColorStop(.32,'rgba('+rgb+',.95)');
+    pool.addColorStop(1,'rgba('+rgb+',.68)');
+    ctx.fillStyle=pool;
+    for(const f of flecks){
+      const k=.55+.7*f.depth;
+      const wave=swell(f.x+f.depth*55,t);
+      const u=f.x+wave*5.1;
+      const v=bottom+(250-bottom)*f.depth+1.7*sin(f.phase+t*.8)+.74*wave;
+      const focus=.5+.5*cos(f.phase+wave+t*.72);
+      const r=f.r*k*(.66+focus*.47);
+      const slope=f.turn*(.14+.12*sin(f.phase+t*.34));
+      const height=k*(.42+2.13*focus);
+      ctx.globalAlpha=(.1+.65*focus)*opt.intensity*(1-night*.29);
+      ctx.beginPath();ctx.moveTo(u-r,v-r*slope);
+      ctx.lineTo(u-r*.29,v-height-r*.24*slope);
+      ctx.lineTo(u+r*.17,v-height*.7);
+      ctx.lineTo(u+r,v+r*slope);
+      ctx.lineTo(u+r*.18,v+.49*height);
+      ctx.lineTo(u-r*.34,v+height*.29-r*.3*slope);ctx.fill();
     }
     ctx.restore();
   }
 
+  // 与自由造景共用的长叶海带。
+  function drawKelp(ctx,t,u,v,size,phase,palette,width){
+    const colors={green:['#27584a','#b4c55c'],teal:['#115460','#5bc69e'],olive:['#656436','#d7bb54']};
+    const [dark,light]=colors[palette];
+    ctx.save();ctx.translate(u,v);
+    for(let i=-1;i<=1;i++){
+      const height=size*(i===0?1:.78);
+      const stem=new Path2D(),rim=new Path2D();
+      stem.moveTo(0,0);rim.moveTo(0,0);
+      for(let j=1;j<=10;j++){
+        const a=j/10;
+        const px=(i*10+sin(t*1.14+phase-a*4)*7+sin(a*8+phase)*4)*a;
+        const py=-height*a;
+        stem.lineTo(px,py);rim.lineTo(px-width*sin(a*3.1),py);
+      }
+      ctx.lineWidth=width*1.75;ctx.strokeStyle=dark;ctx.stroke(stem);
+      ctx.lineWidth=width*.7;ctx.strokeStyle=light;ctx.stroke(rim);
+    }
+    ctx.restore();
+  }
+
+  const frames={classic:rim};
+  for(const [id,edge,metal,trim] of [
+    ['glass','#c5fafa88','#6bc6ce66','#efffff'],
+    ['modern','#162532','#4d6066','#fff3cc'],
+    ['electronic','#10172c','#293052','#43f4fb']
+  ]){
+    const layer=sprites.newCanvas(960,540), pen=layer.getContext('2d');
+    pen.scale(2,2);
+    const g=pen.createLinearGradient(0,0,480,270);
+    [edge,metal,edge,metal].forEach((col,i)=>g.addColorStop(i/3,col));
+    pen.fillStyle=g;pen.fillRect(0,0,480,270);pen.clearRect(x,y,w,h);
+    pen.strokeStyle=trim;pen.lineWidth=1.3;pen.strokeRect(x-1,y-1,w+2,h+2);
+    if(id==='modern'){
+      pen.fillStyle='#a1b0ac';pen.fillRect(9,254,230,13);pen.fillRect(241,254,230,13);
+      pen.fillStyle=edge;pen.fillRect(217,258,16,2);pen.fillRect(246,258,16,2);
+    }else if(id==='electronic'){
+      pen.fillStyle='#ed77b0';pen.fillRect(15,259,180,2);pen.fillRect(285,259,180,2);
+      pen.fillStyle=trim;
+      for(let j=0;j<17;j++)pen.fillRect(208+j*4,258-Math.cos(j)*2,2,6);
+    }
+    frames[id]=layer;
+  }
   // 每条叶片根部固定，叶尖随流弯曲，亮面和背面沿同一叶脉生长。
   function grass(ctx,t,night) {
     ctx.save();
@@ -286,8 +399,11 @@ window.installReef = async function () {
     ctx.restore();
   }
   window.AQWorld = {
-    ...world,
+    TANK_VIEW, TANKS, ready, sandTop, lightingAt, drawKelp,
     nextScene, drawShrimp,
+    shrimpFloor(u){
+      return sandTop(u)+(scene.id==='D'?10:scene.id==='A'?2:0);
+    },
     get sceneName(){return scene.name;},
     get sceneId(){return scene.id;},
     drawBackdrop(ctx,t,light) {
@@ -308,20 +424,16 @@ window.installReef = async function () {
       grass(ctx,t,night);
       ctx.restore();
     },
-    drawDuskTint(){},
     drawLighting(ctx,light){
       ctx.save();
       ctx.fillStyle='rgba(2,30,53,'+light.night*.12+')';
       ctx.fillRect(x,y,w,h);
       ctx.restore();
     },
-    drawBackPlants(){},
-    drawForeground(){},
-    drawGlass(){},
     drawTank(ctx,t,light,style) {
-      if(style.id==='classic') ctx.drawImage(rim,0,0,480,270);
-      else world.drawTank(ctx,t,light,style);
+      ctx.drawImage(frames[style.id],0,0,480,270);
     },
+    tankLayer(style){return frames[style.id];},
     drawTrim(ctx) {
       const paper=ctx.createLinearGradient(0,2,0,25);
       paper.addColorStop(0,'#d4b58c'); paper.addColorStop(.26,'#f8e7c9');
@@ -336,4 +448,4 @@ window.installReef = async function () {
       ctx.fillRect(219,8,.7,11);
     }
   };
-};
+})();

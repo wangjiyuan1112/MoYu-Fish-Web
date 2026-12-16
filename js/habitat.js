@@ -90,14 +90,20 @@ window.AQHabitat = (() => {
   }
 
   function shrimp(startX=152) {
-    let x = startX, dir = 1, nibble = 0, target = null;
+    let x=startX, dir=1, nibble=0, target=null, vx=0, gait=0, turn=1;
     return {
       update(dt, pellets, time) {
         nibble = Math.max(0, nibble - dt);
         target = pellets.find(p => p.resting && !p.dead && p.life < 29);
         const dx = (target ? target.x : 230 + 155 * Math.sin(time / 14)) - x;
-        if (Math.abs(dx) > 2) dir = Math.sign(dx);
-        if (!nibble) x += Math.sign(dx) * Math.min(Math.abs(dx), dt * (target ? 19 : 7));
+        const pace=target ? 19 : 7;
+        const desired=nibble?0:Math.sign(dx)*Math.min(pace,Math.abs(dx)*1.65);
+        vx+=(desired-vx)*(1-Math.exp(-dt*7));
+        x+=vx*dt;
+        gait+=dt*(nibble?16:2+Math.abs(vx)*.84);
+        const reverse=vx*dir < -1;
+        turn=Math.max(.26,Math.min(1,turn+dt*(reverse?-5:4)));
+        if(reverse&&turn<=.26) dir*=-1;
         if (target && Math.abs(dx) < 5) {
           target.dead = true;
           nibble = 1.8;
@@ -105,19 +111,9 @@ window.AQHabitat = (() => {
       },
       draw(ctx, sandTop, t, render, scale=1) {
         ctx.save();
-        ctx.translate(Math.round(x), Math.round(sandTop(x)) - 2);
-        ctx.scale(dir*scale, scale);
-        if (render) { render(ctx,t,nibble); ctx.restore(); return; }
-        // 拱背、白节、尾扇、步足和触须。
-        ctx.fillStyle = '#ec6843'; ctx.fillRect(-6,-6,12,4); ctx.fillRect(-8,-5,3,4);
-        ctx.fillRect(-10,-3,3,2); ctx.fillRect(3,-5,5,4);
-        ctx.fillStyle = '#fff2c7'; ctx.fillRect(-4,-6,2,4); ctx.fillRect(0,-6,2,4);
-        ctx.fillRect(4,-6,3,2);
-        ctx.fillStyle = '#182430'; ctx.fillRect(5,-6,1,2);
-        ctx.fillStyle = '#ffb184';
-        for (let i = -5; i <= 5; i += 2) ctx.fillRect(i + Math.round(Math.sin(t * 12 + i)), -2, 1, 3);
-        for (let i = 0; i < 8; i++) ctx.fillRect(7 + i, -5 - Math.round(i * 0.5 + Math.sin(t * 4 + i / 4)), 1, 1);
-        if (nibble) { ctx.fillStyle = '#ffe366'; ctx.fillRect(7, -2 - Math.round(Math.sin(t * 13)), 3, 3); }
+        ctx.translate(x,sandTop(x)-2);
+        ctx.scale(dir*turn*scale, scale);
+        render(ctx,t,nibble,gait);
         ctx.restore();
       },
     };

@@ -1,12 +1,4 @@
 /* 摸鱼小缸 · 网页分享版页面样式（游戏本体仍画在 480×270 的 canvas 上） */
-@font-face {
-  font-family: "FusionPixel";
-  src: url("fonts/fusion-pixel-12px-zh_hans.woff2") format("woff2");
-  font-weight: normal;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
   --ink: #e9f6f8;
   --gold: #ffe08a;
@@ -28,7 +20,7 @@ body {
   min-height: 100vh;
   background: #05101c;
   color: var(--ink);
-  font-family: "FusionPixel", "Microsoft YaHei", "PingFang SC", monospace;
+  font-family: "Microsoft YaHei", "PingFang SC", monospace;
   -webkit-font-smoothing: none;
   font-smooth: never;
   overflow-x: hidden;
@@ -36,7 +28,7 @@ body {
   -webkit-user-select: none;
 }
 
-/* 页面背景：深海底色 + 两团水光 + 淡淡的像素点阵 */
+/* 页面背景：深海底色 + 两团水光 + 淡淡的点阵 */
 .ocean-bg {
   position: fixed;
   inset: 0;
@@ -86,7 +78,6 @@ body {
   flex: none;
   width: 44px;
   height: 44px;
-  image-rendering: pixelated;
   border-radius: 9px;
   background: #0d3348;
   box-shadow: 0 0 0 2px #06141f, 0 6px 16px rgba(0, 0, 0, 0.45);
@@ -166,8 +157,6 @@ body {
   width: 100%;
   height: 100%;
   outline: none;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
   cursor: default;
   touch-action: none;
 }
@@ -296,22 +285,21 @@ html:fullscreen .stage {
   }
 }
 
-/* ---------- 低多边形美术风格（缸好有鱼风）：平滑抗锯齿 + 现代无衬线字体 ---------- */
-body:is(.art-lowpoly,.art-reef) {
+body {
   font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-body:is(.art-lowpoly,.art-reef) #tank {
+body #tank {
   image-rendering: auto;
 }
-body:is(.art-lowpoly,.art-reef) .how-item {
+body .how-item {
   border-radius: 12px;
   border-color: rgba(84, 150, 178, 0.55);
   background: rgba(9, 34, 54, 0.68);
 }
-body:is(.art-lowpoly,.art-reef) .stage {
+body .stage {
   border-radius: 16px;
 }
-body:is(.art-lowpoly,.art-reef) .ghost-btn {
+body .ghost-btn {
   border-radius: 10px;
 }
