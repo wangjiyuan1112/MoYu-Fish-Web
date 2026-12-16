@@ -12,7 +12,7 @@
   const ctx = canvas.getContext('2d');
   const W = 480;
   const H = 270;
-  // 美术风格：默认像素；低多边形素材暂存保留，可在右键菜单 / ?art=lowpoly 切换
+  // 美术风格：默认晴海绘卷；低多边形素材暂存保留，可在右键菜单 / ?art=lowpoly 切换
   const ART_STYLE = window.AQArtStyle || 'pixel';
   const IS_LOWPOLY = ART_STYLE !== 'pixel';
   const SMOOTH = IS_LOWPOLY;
@@ -2995,8 +2995,8 @@
     scoopTargets.length = 0;
     WORLD.drawBackPlants(ctx, t, null);
     layout.draw(false,t);
-    drawFanCoral();
-    drawRocks();
+    if (ART_STYLE !== 'reef') drawFanCoral();
+    if (ART_STYLE !== 'reef') drawRocks();
     drawTurtle();
     drawChest();
     drawPellets();
@@ -3090,6 +3090,7 @@
   }
 
   function drawHUD() {
+    if (ART_STYLE === 'reef') WORLD.drawTrim(ctx);
     // 左侧资源条
     pxRect(5, 4, 114, 21, 'rgba(4,18,33,0.86)', 2);
     pxRect(6, 5, 112, 19, 'rgba(10,38,57,0.76)', 1);
@@ -3430,7 +3431,7 @@
       cy += 15;
     }
     cy += 4;
-    const credits = wrapText(IS_LOWPOLY ? '原创低多边形美术与实时合成声音 · 界面使用系统字体' : '原创美术与声音 · 界面字体 Fusion Pixel Font (SIL OFL 1.1)', maxW);
+    const credits = wrapText(IS_LOWPOLY ? '原创海洋美术与实时合成声音 · 界面使用系统字体' : '原创美术与声音 · 界面字体 Fusion Pixel Font (SIL OFL 1.1)', maxW);
     for (const line of credits) {
       txt(line, x + 14, cy, { color: '#7fa3b1' });
       cy += 14;
@@ -4030,7 +4031,7 @@
   function getMenuItems() {
     const items = [
       { id: 'menu:sound', label: state.muted ? '音效：关' : '音效：开', accent: state.muted ? '#a8c0cc' : '#ffe08a' },
-      { id: 'menu:artstyle', label: IS_LOWPOLY ? '美术：低多边形' : '美术：像素', accent: IS_LOWPOLY ? '#bfeaff' : '#ffd76a' },
+      { id: 'menu:artstyle', label: ART_STYLE === 'reef' ? '美术：晴海绘卷' : IS_LOWPOLY ? '美术：低多边形' : '美术：像素', accent: IS_LOWPOLY ? '#bfeaff' : '#ffd76a' },
       { id: 'menu:help', label: '玩法说明' },
       { id: 'menu:layout', label: '自由造景', accent:'#98e9cb' },
       { id: 'menu:prefs', label: '设置与存档', accent:'#98e9cb' },
@@ -4396,7 +4397,7 @@
       case 'menu:sound': toggleSound(); break;
       case 'menu:artstyle':
         ui.menu = null;
-        if (window.setAQArtStyle) window.setAQArtStyle(IS_LOWPOLY ? 'pixel' : 'lowpoly');
+        if (window.setAQArtStyle) window.setAQArtStyle(({reef:'pixel',pixel:'lowpoly',lowpoly:'reef'})[ART_STYLE]);
         else location.reload();
         break;
       case 'menu:prefs':

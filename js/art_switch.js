@@ -1,19 +1,19 @@
 /*
  * 美术风格切换器
  * ------------------------------------------------------------------
- * 默认使用「像素风格」；低多边形（缸好有鱼风格）素材暂存保留，
+ * 默认使用「晴海绘卷」；低多边形（缸好有鱼风格）素材暂存保留，
  * 可通过右键菜单「美术：…」、?art=pixel / ?art=lowpoly 或 localStorage 切换。
  * 只加载所选风格，精灵和背景就绪后启动游戏。
  */
 (function () {
   'use strict';
   var KEY = 'moyu-aquarium-art-style-v2';
-  var style = 'pixel';
+  var style = 'reef';
 
   function readSaved() {
     try {
       var s = localStorage.getItem(KEY);
-      if (s === 'pixel' || s === 'lowpoly') return s;
+      if (s === 'reef' || s === 'pixel' || s === 'lowpoly') return s;
     } catch (e) { /* ignore */ }
     return null;
   }
@@ -21,7 +21,7 @@
     try {
       var q = new URLSearchParams(location.search);
       var a = q.get('art');
-      if (a === 'pixel' || a === 'lowpoly') return a;
+      if (a === 'reef' || a === 'pixel' || a === 'lowpoly') return a;
     } catch (e) { /* ignore */ }
     return null;
   }
@@ -51,6 +51,10 @@
     window.AQSprites = style === 'pixel' ? window.AQSpritesPixel : window.AQSpritesLowPoly;
     await script('world' + suffix);
     window.AQWorld = style === 'pixel' ? window.AQWorldPixel : window.AQWorldLowPoly;
+    if (style === 'reef') {
+      await script('reef.js');
+      await window.installReef();
+    }
     await script('game.js');
   }
   start().catch(err => {
@@ -63,7 +67,7 @@
   });
 
   window.setAQArtStyle = function (next) {
-    var v = next === 'pixel' ? 'pixel' : 'lowpoly';
+    var v = ['pixel','lowpoly','reef'].includes(next) ? next : 'reef';
     try { localStorage.setItem(KEY, v); } catch (e) { /* ignore */ }
     window.AQArtStyle = v;
     const url = new URL(location.href);

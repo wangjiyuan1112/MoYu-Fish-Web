@@ -297,21 +297,21 @@ html:fullscreen .stage {
 }
 
 /* ---------- 低多边形美术风格（缸好有鱼风）：平滑抗锯齿 + 现代无衬线字体 ---------- */
-body.art-lowpoly {
+body:is(.art-lowpoly,.art-reef) {
   font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-body.art-lowpoly #tank {
+body:is(.art-lowpoly,.art-reef) #tank {
   image-rendering: auto;
 }
-body.art-lowpoly .how-item {
+body:is(.art-lowpoly,.art-reef) .how-item {
   border-radius: 12px;
   border-color: rgba(84, 150, 178, 0.55);
   background: rgba(9, 34, 54, 0.68);
 }
-body.art-lowpoly .stage {
+body:is(.art-lowpoly,.art-reef) .stage {
   border-radius: 16px;
 }
-body.art-lowpoly .ghost-btn {
+body:is(.art-lowpoly,.art-reef) .ghost-btn {
   border-radius: 10px;
 }
