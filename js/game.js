@@ -62,6 +62,7 @@
   const MERMAID_CHANCE = 0.01;     // 同种繁殖产出传说美人鱼的概率
   const BREED_DURATION = 12;       // 同种成鱼自动配对后的孕育时长（有孵化特效）
   const GROW_SECONDS = 60;         // 鱼宝宝从鱼苗长成成鱼需要 1 分钟
+  const CREATURE_SCALE = 2 / 3; // 仅缩放缸内生物，保留原有觅食和繁殖距离。
   const FISH_SCALE = 0.8;          // 所有鱼的整体体型系数（1 = 原大小）
   const PREDATION_CHANCE = 0.22;   // 大型掠食鱼每次打量小鱼的出手概率
   const HUNT_CHECK_INTERVAL = 1.5; // 掠食判定间隔（秒）
@@ -155,7 +156,7 @@
 
   let state = null;
   const habitat = window.AQHabitat;
-  const shrimp = habitat.shrimp();
+  const shrimp = habitat.shrimp(ART_STYLE === 'reef' ? 230 : 152);
   const layout = window.AQLayout.create({ state: () => state, ctx, world: WORLD, sprites: DECOR_SPR,
     text: txt, rect:pxRect, defs:DECOR_MAP });
   let t = 0;
@@ -377,9 +378,10 @@
       totalPet: 0,
       totalCoins: 0,
     };
-    addFishTo(s, 'clown', { nickname: '橙橙', coinTimer: 4.5, petCooldown: 6, x: 190, y: 132 });
-    addFishTo(s, 'blue', { nickname: '蓝波', coinTimer: 6.5, petCooldown: 10, x: 296, y: 108 });
-    addFishTo(s, 'yellow', { nickname: '金条', coinTimer: 8.5, petCooldown: 12, x: 244, y: 164 });
+    const reef = ART_STYLE === 'reef';
+    addFishTo(s, 'clown', { nickname: '橙橙', coinTimer: 4.5, petCooldown: 6, x: reef?134:190, y: reef?124:132 });
+    addFishTo(s, 'blue', { nickname: '蓝波', coinTimer: 6.5, petCooldown: 10, x: reef?239:296, y: reef?78:108 });
+    addFishTo(s, 'yellow', { nickname: '金条', coinTimer: 8.5, petCooldown: 12, x: reef?367:244, y: reef?120:164 });
     return s;
   }
 
@@ -1084,12 +1086,22 @@
     ui.hoverChest = !ui.modal && !ui.menu && mouse.inside && mouse.y > 32 && !hf && !ui.hoverTurtle && hitChestAt(mouse.x, mouse.y);
   }
 
+  function fishDrawScale(f) {
+    return (f.dead ? 1 : growthFactor(f)) * FISH_SCALE * f.genes.size *
+      (SP.FISH[f.species].displayScale || 1) * CREATURE_SCALE;
+  }
+
+  function fishInset(f) {
+    const sp=SP.FISH[f.species];
+    return sp.w * Math.max(1,fishDrawScale(f)) + 4;
+  }
+
   function hitFishAt(x, y) {
     for (let i = fishOrder.length - 1; i >= 0; i--) {
       const f = fishOrder[i];
       const sp = SP.FISH[f.species];
       const puff = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
-      const g = (f.dead ? 1 : growthFactor(f)) * FISH_SCALE * f.genes.size;
+      const g = fishDrawScale(f);
       const hw = (puff ? 32 : sp.w) * 0.95 * g;
       const hh = (puff ? 32 : sp.h) * 0.82 * g;
       const bob = f.dead ? 0 : fishBob(f) * g;
@@ -1103,8 +1115,8 @@
   function hitTurtleAt(x, y) {
     if (!turtle.active) return false;
     const bob = Math.sin(t * 1.6 + turtle.phase) * 2;
-    const dx = (x - turtle.x) / 36;
-    const dy = (y - (turtle.y + bob)) / 22;
+    const dx = (x - turtle.x) / (36 * CREATURE_SCALE);
+    const dy = (y - (turtle.y + bob)) / (22 * CREATURE_SCALE);
     return dx * dx + dy * dy <= 1;
   }
 
@@ -1738,7 +1750,7 @@
 
     if (f.state === 'joy' || f.state === 'heart') {
       // 特殊巡游：比例逼近目标点并限速，不走鱼群避让与边界回推，保证轨迹就是完整的圆 / 心形
-      const halfW = SP.FISH[f.species].w + 4;
+      const halfW = fishInset(f);
       const gain = 9;
       let wx = (tx - f.x) * gain, wy = (ty - f.y) * gain;
       const ws = Math.hypot(wx, wy);
@@ -1786,7 +1798,7 @@
     }
 
     // 边界柔性回推：按每种鱼的绘制半宽留出玻璃壁厚度，别让鱼身被缸体切掉
-    const halfW = SP.FISH[f.species].w + 4;
+    const halfW = fishInset(f);
     const minX = TANK_VIEW.x + halfW, maxX = TANK_VIEW.x + TANK_VIEW.w - halfW;
     if (f.x < minX) dx += (minX - f.x) * 0.09;
     if (f.x > maxX) dx -= (f.x - maxX) * 0.09;
@@ -2189,7 +2201,7 @@
     const cxp = Math.round(turtle.x), cyp = Math.round(turtle.y + bob);
     ctx.save();
     ctx.translate(cxp, cyp);
-    if (turtle.dir < 0) ctx.scale(-1, 1);
+    ctx.scale(turtle.dir * CREATURE_SCALE, CREATURE_SCALE);
     ctx.drawImage(sp.frames[idx], -Math.floor(dw / 2), -Math.floor(dh / 2), dw, dh);
     ctx.restore();
   }
@@ -2641,7 +2653,7 @@
     for (const f of state.fish) {
       if (!f || f.dead) continue;
       const sp = SP.FISH[f.species];
-      const g = growthFactor(f) * FISH_SCALE;
+      const g = fishDrawScale(f);
       fishObstacles.push({
         x: f.x - sp.w * g * 0.72,
         y: f.y + fishBob(f) * g - sp.h * g * 0.62,
@@ -2749,7 +2761,7 @@
       const idx = sp.lookup[((Math.floor(t * SPECIES[f.species].rate + f.phase * 3) % 4) + 4) % 4];
       const puffed = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
       const frame = habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
-      const g = (f.dead ? 1 : growthFactor(f)) * FISH_SCALE * f.genes.size;
+      const g = fishDrawScale(f);
       const sw = puffed ? 32 : sp.w;
       const sh = puffed ? 32 : sp.h;
       const dw = sw * 2 * g, dh = sh * 2 * g;
@@ -2864,7 +2876,7 @@
         ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.fill();
       } else if (f.species === 'lantern') {
         // 灯笼鱼：头顶暖黄小灯笼
-        const lx = f.x + f.facing * 7 * FISH_SCALE, ly = f.y - 14 * growthFactor(f) * FISH_SCALE;
+        const lx = f.x + f.facing * 7 * fishDrawScale(f), ly = f.y - 14 * fishDrawScale(f);
         const r = 22 + Math.sin(t * 2.4 + f.phase) * 3;
         const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, r);
         g.addColorStop(0, `rgba(255,224,130,${0.42 * n})`);
@@ -3006,7 +3018,7 @@
     drawFishAll();
     drawBreedingFx();
     layout.draw(true,t);
-    shrimp.draw(ctx, WORLD.sandTop, t);
+    shrimp.draw(ctx, WORLD.sandTop, t, WORLD.drawShrimp, CREATURE_SCALE);
     drawFeeder();
     WORLD.drawForeground(ctx, t);
     WORLD.drawLighting(ctx, light, t);
@@ -3090,38 +3102,59 @@
   }
 
   function drawHUD() {
-    if (ART_STYLE === 'reef') WORLD.drawTrim(ctx);
-    // 左侧资源条
-    pxRect(5, 4, 114, 21, 'rgba(4,18,33,0.86)', 2);
-    pxRect(6, 5, 112, 19, 'rgba(10,38,57,0.76)', 1);
-    ctx.fillStyle = 'rgba(160,230,245,0.18)';
-    ctx.fillRect(9, 5, 106, 1);
-    ctx.drawImage(ICONS.coin, 9, 9);
-    txt(fmtNum(state.coins), 24, 8, { color: ui.coinPulse > 0 ? '#fff6bf' : '#ffe36a' });
-    ctx.fillStyle = 'rgba(190,230,238,0.34)';
-    ctx.fillRect(54, 9, 1, 2);
-    ctx.fillRect(54, 15, 1, 2);
-    ctx.drawImage(ICONS.food, 58, 7);
-    const foodFull = state.food >= state.foodMax;
-    txt(`${state.food}/${state.foodMax}`, 76, 8, { color: foodFull ? '#ffd9a0' : '#e9f6f7' });
+    if (ART_STYLE === 'reef') {
+      ctx.save();
+      WORLD.drawTrim(ctx);
+      const ink={color:'#402c20',shadow:false};
+      ctx.drawImage(ICONS.coin,92,8);
+      txt(fmtNum(state.coins),108,8,ink);
+      ctx.drawImage(ICONS.food,154,7);
+      txt(state.food+'/'+state.foodMax,173,8,ink);
+      for(const [id,a,width] of [['hud:shop',384,42],['hud:sound',429,21],['hud:menu',453,22]]){
+        ctx.beginPath(); ctx.roundRect(a,5,width,17,3);
+        if(ui.hover===id){ctx.fillStyle='#ffefb8';ctx.fill();}
+        if(id==='hud:shop')ctx.stroke();
+        addHot(id,a,4,width,21);
+      }
+      txt('商店',393,8,ink);
+      txt(state.muted?'×':'♪',435,7,ink);
+      for(const a of [459,464,469]){
+        ctx.beginPath();ctx.arc(a,14,1.35,0,Math.PI*2);ctx.fillStyle='#432f23';ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      // 左侧资源条
+      pxRect(5, 4, 114, 21, 'rgba(4,18,33,0.86)', 2);
+      pxRect(6, 5, 112, 19, 'rgba(10,38,57,0.76)', 1);
+      ctx.fillStyle = 'rgba(160,230,245,0.18)';
+      ctx.fillRect(9, 5, 106, 1);
+      ctx.drawImage(ICONS.coin, 9, 9);
+      txt(fmtNum(state.coins), 24, 8, { color: ui.coinPulse > 0 ? '#fff6bf' : '#ffe36a' });
+      ctx.fillStyle = 'rgba(190,230,238,0.34)';
+      ctx.fillRect(54, 9, 1, 2);
+      ctx.fillRect(54, 15, 1, 2);
+      ctx.drawImage(ICONS.food, 58, 7);
+      const foodFull = state.food >= state.foodMax;
+      txt(`${state.food}/${state.foodMax}`, 76, 8, { color: foodFull ? '#ffd9a0' : '#e9f6f7' });
 
-    // 商店按钮（暖金色，主行动点）
-    {
-      const id = 'hud:shop';
-      const hov = ui.hover === id;
-      pxRect(384, 4, 42, 21, '#04101b', 2);
-      pxRect(385, 5, 40, 19, hov ? '#ffe9a0' : '#f1bc3d', 1);
-      ctx.fillStyle = 'rgba(255,255,255,0.38)';
-      ctx.fillRect(388, 5, 34, 1);
-      ctx.fillStyle = 'rgba(130,74,10,0.35)';
-      ctx.fillRect(388, 22, 34, 1);
-      txt('商店', 405, 8, { align: 'center', color: '#2a1908', shadow: false });
-      addHot(id, 384, 4, 42, 21);
+      // 商店按钮（暖金色，主行动点）
+      {
+        const id = 'hud:shop';
+        const hov = ui.hover === id;
+        pxRect(384, 4, 42, 21, '#04101b', 2);
+        pxRect(385, 5, 40, 19, hov ? '#ffe9a0' : '#f1bc3d', 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.38)';
+        ctx.fillRect(388, 5, 34, 1);
+        ctx.fillStyle = 'rgba(130,74,10,0.35)';
+        ctx.fillRect(388, 22, 34, 1);
+        txt('商店', 405, 8, { align: 'center', color: '#2a1908', shadow: false });
+        addHot(id, 384, 4, 42, 21);
+      }
+
+      drawHudButton('hud:sound', 429, 4, 21, 21, () => drawSpeakerIcon(439, 14, state.muted));
+      drawHudButton('hud:menu', 453, 4, 22, 21, () => drawDotsIcon(464, 14));
+
     }
-
-    drawHudButton('hud:sound', 429, 4, 21, 21, () => drawSpeakerIcon(439, 14, state.muted));
-    drawHudButton('hud:menu', 453, 4, 22, 21, () => drawDotsIcon(464, 14));
-
     // 顶部按钮的悬停说明
     if (!ui.modal && !ui.menu && HUD_TIPS[ui.hover]) {
       let label = HUD_TIPS[ui.hover];
@@ -4032,6 +4065,7 @@
     const items = [
       { id: 'menu:sound', label: state.muted ? '音效：关' : '音效：开', accent: state.muted ? '#a8c0cc' : '#ffe08a' },
       { id: 'menu:artstyle', label: ART_STYLE === 'reef' ? '美术：晴海绘卷' : IS_LOWPOLY ? '美术：低多边形' : '美术：像素', accent: IS_LOWPOLY ? '#bfeaff' : '#ffd76a' },
+      ...(ART_STYLE==='reef' ? [{id:'menu:scene',label:'场景：'+WORLD.sceneName+'  ›',accent:'#ffdb89'}] : []),
       { id: 'menu:help', label: '玩法说明' },
       { id: 'menu:layout', label: '自由造景', accent:'#98e9cb' },
       { id: 'menu:prefs', label: '设置与存档', accent:'#98e9cb' },
@@ -4054,7 +4088,7 @@
 
   function menuLayout() {
     const items = getMenuItems();
-    const w = 156, rowH = 20, sepH = 7, pad = 5;
+    const w = 156, rowH = isDesktop && ART_STYLE==='reef' ? 19 : 20, sepH = 7, pad = 5;
     const header = ui.menu && ui.menu.header && !isDesktop ? 22 : 0;
     let h = pad * 2 + header;
     for (const it of items) h += it.sep ? sepH : rowH;
@@ -4104,7 +4138,7 @@
       txt(it.label, L.x + 17, ry + 3, {
         color: hov ? '#ffffff' : it.danger ? '#ff9d8c' : (it.accent || '#e4f2f3'),
       });
-      addHot(it.id, L.x + 4, ry, L.w - 8, 20);
+      addHot(it.id, L.x + 4, ry, L.w - 8, L.rowH);
       ry += L.rowH;
     }
   }
@@ -4395,6 +4429,8 @@
         else openMenu(W - 160, 27, true);
         break;
       case 'menu:sound': toggleSound(); break;
+      case 'menu:scene':
+        WORLD.nextScene(); ui.menu=null; AUDIO.sfx('click'); break;
       case 'menu:artstyle':
         ui.menu = null;
         if (window.setAQArtStyle) window.setAQArtStyle(({reef:'pixel',pixel:'lowpoly',lowpoly:'reef'})[ART_STYLE]);

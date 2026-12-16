@@ -89,8 +89,8 @@ window.AQHabitat = (() => {
     f.retarget = 0.6;
   }
 
-  function shrimp() {
-    let x = 152, dir = 1, nibble = 0, target = null;
+  function shrimp(startX=152) {
+    let x = startX, dir = 1, nibble = 0, target = null;
     return {
       update(dt, pellets, time) {
         nibble = Math.max(0, nibble - dt);
@@ -103,10 +103,11 @@ window.AQHabitat = (() => {
           nibble = 1.8;
         }
       },
-      draw(ctx, sandTop, t) {
+      draw(ctx, sandTop, t, render, scale=1) {
         ctx.save();
         ctx.translate(Math.round(x), Math.round(sandTop(x)) - 2);
-        ctx.scale(dir, 1);
+        ctx.scale(dir*scale, scale);
+        if (render) { render(ctx,t,nibble); ctx.restore(); return; }
         // 拱背、白节、尾扇、步足和触须。
         ctx.fillStyle = '#ec6843'; ctx.fillRect(-6,-6,12,4); ctx.fillRect(-8,-5,3,4);
         ctx.fillRect(-10,-3,3,2); ctx.fillRect(3,-5,5,4);
