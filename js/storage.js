@@ -33,5 +33,17 @@ window.AQStorage = function createStorage(key, valid) {
     }
     localStorage.setItem(key, JSON.stringify(data));
   }
-  return { parse, read, write, backups };
+  const eventsKey = key + ':events';
+  function events() {
+    try { return JSON.parse(localStorage.getItem(eventsKey)).filter(valid).slice(0,3); }
+    catch { return []; }
+  }
+  function checkpoint(data,event) {
+    if (!valid(data)) throw new Error('无效快照');
+    localStorage.setItem(eventsKey,JSON.stringify([{...data,event},...events()].slice(0,3)));
+  }
+  function history() {
+    return [...events(),...backups()].sort((a,b)=>b.lastSeen-a.lastSeen);
+  }
+  return { parse, read, write, backups, history, checkpoint };
 };

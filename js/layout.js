@@ -51,20 +51,54 @@ window.AQLayout = (() => {
       if (y < r.y + 12 || y > r.y + 110*r.scale || x < r.x || x > r.x + 72*r.scale) return null;
       return { x, y, distance:Math.hypot(f.x-x, f.y-y), radius:23*r.scale };
     }
-    function draw(front,t) {
-      for (const [key] of pieces) {
-        if (!state().decor[base(key)]) continue;
-        const r = piece(key);
-        if (r.front !== front) continue;
-        ctx.save();
-        ctx.translate(r.x + (r.flip ? r.w*r.scale : 0),r.y);
-        ctx.scale(r.flip ? -r.scale : r.scale,r.scale);
-        if (r.id === 'kelp') {
-          for (const [x,h,p] of [[8,72,'olive'],[19,98,'teal'],[32,115,'green'],[50,96,'olive'],[62,79,'teal']]) {
-            world.drawKelp(ctx,t,x,118,h,x/7,p,4);
+    // 按海草的绘制顺序拆分静态层。布局编辑期间直接画，避免拖动时不断重建缓存。
+    let cachedState, cachedLayout, mask = -1;
+    const layers = new Map();
+    function invalidate() { layers.clear(); }
+    function paintPiece(p,r,t) {
+      p.save();
+      p.translate(r.x + (r.flip ? r.w*r.scale : 0),r.y);
+      p.scale(r.flip ? -r.scale : r.scale,r.scale);
+      if (r.id==='kelp') {
+        for(const [x,h,color] of [[8,72,'olive'],[19,98,'teal'],[32,115,'green'],[50,96,'olive'],[62,79,'teal']])
+          world.drawKelp(p,t,x,118,h,x/7,color,4);
+      } else p.drawImage(r.img,0,0,r.w,r.h);
+      p.restore();
+    }
+    const ids=pieces.map(([k])=>base(k));
+    function draw(front,t,editing=false) {
+      const current=state(), pos=positions();
+      let next=0;
+      for(let i=0;i<ids.length;i++) if(current.decor[ids[i]]) next |= 1<<i;
+      if(!next) return;
+      if(editing || cachedState!==current || cachedLayout!==pos || mask!==next) {
+        invalidate();cachedState=current;cachedLayout=pos;mask=next;
+      }
+      if(!layers.has(front)){
+        const stack=[];
+        let pen=null;
+        for (const [key] of pieces) {
+          if (!current.decor[base(key)]) continue;
+          const r=piece(key);
+          if(r.front!==front) continue;
+          if(editing || r.id==='kelp'){stack.push({r});pen=null;continue;}
+          if(!pen){
+            const image=document.createElement('canvas');
+            image.width=ctx.canvas.width; image.height=ctx.canvas.height;
+            pen=image.getContext('2d');pen.setTransform(ctx.getTransform());
+            stack.push({image});
           }
-        } else ctx.drawImage(r.img,0,0,r.w,r.h);
-        ctx.restore();
+          paintPiece(pen,r,t);
+        }
+        if(editing) {
+          for(const item of stack) paintPiece(ctx,item.r,t);
+          return;
+        }
+        layers.set(front,stack);
+      }
+      for(const item of layers.get(front)){
+        if(item.image) ctx.drawImage(item.image,0,0,480,270);
+        else paintPiece(ctx,item.r,t);
       }
     }
     function open() {

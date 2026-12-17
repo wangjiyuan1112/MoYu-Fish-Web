@@ -1,0 +1,503 @@
+'use strict';
+// ------------------------------------------------------------------
+// 捕食：体型大 ≥2 档的掠食鱼有概率追猎并吞掉小鱼
+//   河豚 / 水母 / 美人鱼不可吞，掠食鱼之间也互不吞食
+// ------------------------------------------------------------------
+function canEat(pred, prey) {
+  if (!pred || !prey || pred === prey) return false;
+  if (pred.dead || prey.dead || prey.coverTime > 0) return false;
+  if (!state.fish.includes(pred) || !state.fish.includes(prey)) return false;
+  const pd = SPECIES[pred.species], qd = SPECIES[prey.species];
+  if (!pd || !qd || !pd.predator) return false;
+  if (qd.secret || qd.inedible || qd.predator) return false;
+  if (prey.species === pred.species) return false;
+  return (pd.size || 1) >= (qd.size || 1) + 2;
+}
+
+function eatPrey(pred, prey) {
+  if (!canEat(pred, prey)) return false;
+  const idx = state.fish.indexOf(prey);
+  if (idx < 0) return false;
+  const pd = SPECIES[pred.species], qd = SPECIES[prey.species];
+  state.fish.splice(idx, 1);
+  pred.xp += 2;
+  pred.sinceFed = 0;
+  pred.fullness = 100;
+  pred.warnedLast = false;
+  pred.happyTimer = 1.4;
+  pred.boost = 1.0;
+  pred.state = 'wander';
+  pred.huntTarget = null;
+  pred.huntTimer = 0;
+  pred.retarget = 0;
+  pred.huntCd = rnd(44, 62);
+  huntStats.eaten += 1;
+  // 吞食特效：气泡、碎屑、星屑与提示
+  for (let i = 0; i < 8; i++) spawnBubble(pred.x + rnd(-10, 12), pred.y + rnd(-8, 8), { size: pick([6, 8, 10]), vy: -rnd(20, 36), wob: rnd(3, 6) });
+  for (let i = 0; i < 5; i++) spawnPuffs(pred.x + rnd(-6, 6), pred.y + rnd(-3, 3), 1, pick(['#ffd9a0', '#ff9d8c', '#e8f4f6']));
+  spawnSparkles(pred.x, pred.y - 4, 4, 12, { size: 7 });
+  addFloat(pred.x, pred.y - 26, '一口吞掉!', '#ff9d8c');
+  addToast(`⚠ ${pred.nickname}（${pd.name}）吞掉了 ${prey.nickname}（${qd.name}）！大型鱼和体型小的鱼混养要小心…`, 3.6);
+  AUDIO.sfx('chomp');
+  const newLv = levelFromXp(pred.xp);
+  if (newLv > pred.level) {
+    pred.level = newLv;
+    addFloat(pred.x, pred.y - 44, '升级!', '#ffd23f');
+  }
+  if (ui.hoverFish === prey) { ui.hoverFish = null; ui.hoverFishAt = t; }
+  if (ui.hoverLock === prey.species && !state.fish.some((f) => f.species === prey.species)) ui.hoverLock = null;
+  markDirty();
+  saveNow();
+  return true;
+}
+
+function startHunt(pred, prey) {
+  if (!canEat(pred, prey)) return false;
+  if (pred.dead || pred.state === 'hunt' || pred.state === 'breed' || pred.state === 'seek' || pred.state === 'joy' || pred.state === 'heart') return false;
+  pred.state = 'hunt';
+  pred.huntTarget = prey;
+  pred.huntTimer = HUNT_MAX_TIME;
+  pred.pellet = null;
+  pred.retarget = 0;
+  huntStats.started += 1;
+  addFloat(pred.x, pred.y - 26, '狩猎!', '#ff9d8c');
+  AUDIO.sfx('hunt');
+  return true;
+}
+
+/** 每帧：推进追猎计时，并按概率发现猎物 */
+function updatePredation(dt) {
+  for (const f of state.fish) {
+    if (f.dead) continue;
+    if (f.huntCd > 0) f.huntCd = Math.max(0, f.huntCd - dt);
+    if (f.state === 'hunt') {
+      f.huntTimer -= dt;
+      const prey = f.huntTarget;
+      const invalid = !prey || prey.dead || !state.fish.includes(prey) || f.huntTimer <= 0;
+      if (invalid) {
+        f.state = 'wander';
+        f.retarget = 0;
+        f.huntTarget = null;
+        f.huntTimer = 0;
+        f.huntCd = Math.max(f.huntCd, rnd(18, 28));
+      }
+    }
+  }
+  if (!autoHuntEnabled) return;
+  huntRollAcc += dt;
+  if (huntRollAcc < HUNT_CHECK_INTERVAL) return;
+  huntRollAcc = 0;
+  for (const f of state.fish) {
+    if (f.dead) continue;
+    const def = SPECIES[f.species];
+    if (!def || !def.predator) continue;
+    if (f.state !== 'wander' || f.huntCd > 0 || !isGrown(f)) continue;
+    // 在附近找最合适的小鱼（体型差 ≥2、可吞食）
+    let best = null, bestD = 120 * 120;
+    for (const o of state.fish) {
+      if (!canEat(f, o)) continue;
+      const d = dist2(f.x, f.y, o.x, o.y);
+      if (d < bestD) { bestD = d; best = o; }
+    }
+    if (!best) continue;
+    const appetite = clamp((100 - f.fullness) / 35, 0, 1);
+    const roll = huntRollOverride != null ? huntRollOverride : Math.random() < PREDATION_CHANCE * appetite;
+    if (roll) startHunt(f, best);
+    else f.huntCd = rnd(2.5, 4.5);
+  }
+}
+
+
+function updatePose(f,dt) {
+  if (f.dead) return;
+  const def=SPECIES[f.species];
+  const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
+  const upright=['seahorse','jelly','mermaid'].includes(f.species);
+  f.stroke=((f.stroke ?? 0)+dt*def.rate*(.075+.16*effort))%1;
+  const vertical=clamp(f.vy/def.speed,-1,1);
+  const tilt=vertical*(upright ? .08 : .29)*f.facing;
+  f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
+  const reversing=f.vx*f.facing < -Math.max(2.8,def.speed*.14);
+  f.faceHold=reversing ? f.faceHold+dt : 0;
+  const turning=f.faceHold>.055;
+  f.yaw=clamp((f.yaw??1)+dt*(turning?-5.8:4.7),.29,1);
+  if(turning && f.yaw<=.29){
+    f.facing*=-1;
+    f.faceHold=0;
+    f.pitch*=-1;
+  }
+}
+
+
+function updateFish(f, dt) {
+  if (f.dead) {
+    updateDeadFish(f, dt);
+    return;
+  }
+  const def = SPECIES[f.species];
+  f.petCooldown = Math.max(0, f.petCooldown - dt);
+  f.breedCooldown = Math.max(0, f.breedCooldown - dt);
+  f.happyTimer = Math.max(0, f.happyTimer - dt);
+  f.boost = Math.max(0, f.boost - dt);
+  f.joyCd = Math.max(0, (f.joyCd || 0) - dt);
+
+  // 生长：鱼苗 → 幼鱼 → 少年鱼 → 成鱼（共 1 分钟）
+  if (!isGrown(f)) {
+    f.grow = Math.min(GROW_SECONDS, f.grow + dt);
+    if (isGrown(f)) onFishGrown(f);
+  }
+
+  if (f.puffTimer > 0) {
+    f.puffTimer -= dt;
+    if (f.puffTimer <= 1.2 && f.puffTimer + dt > 1.2) {
+      spawnBubble(f.x, f.y - 12, { size: 8 });
+    }
+    if (f.puffTimer < 0) f.puffTimer = 0;
+  }
+
+  // 饥饿：距上次吃到鱼食越久饱食度越低，6 小时（21600 秒）整耗尽即饿死
+  f.sinceFed = Math.min(FEED_SECONDS + 1, f.sinceFed + dt);
+  f.fullness = fullnessAt(f.sinceFed);
+  if (f.sinceFed >= FEED_SECONDS) {
+    killFish(f);
+    return;
+  }
+  if (!f.warnedLast && f.sinceFed >= HUNGER_LAST_CALL) {
+    f.warnedLast = true;
+    addToast(`${f.nickname} 饿得发晕啦！约 ${fmtHuman(FEED_SECONDS - f.sinceFed)}内再不喂就会饿死…`, 2.8);
+    AUDIO.sfx('deny');
+  }
+
+  const puffed = f.species === 'puffer' && f.puffTimer > 0;
+  const grown = isGrown(f);
+  let speed = def.speed * (puffed ? 0.5 : 1) * (f.fullness < 25 ? 0.75 : 1) * (f.boost > 0 ? 1.25 : 1) * (grown ? 1 : 0.82);
+  if (f.genes.temper === '活泼') speed *= 1.12;
+  let tx = f.x, ty = f.y;
+  if (f.coverTime > 0) {
+    const refuge = layout.refuge(f);
+    f.coverTime = refuge && refuge.distance <= refuge.radius + 5 ? Math.max(0,f.coverTime-dt) : 0;
+    if (f.coverTime > 0) {
+      f.x += (refuge.x - f.x) * dt * 1.6;
+      f.y += (refuge.y - f.y) * dt * 1.6;
+      f.vx = f.vy = 0;
+      return;
+    }
+    f.retarget = 0;
+  }
+
+  // 追食目标失效：回到闲游
+  if (f.state === 'seek' && (!f.pellet || f.pellet.dead)) {
+    f.state = 'wander';
+    f.pellet = null;
+    f.retarget = 0;
+  }
+
+  // 被掠食者盯上：小鱼进入逃命（提高速度并背向捕食者）
+  let fleeing = false;
+  let hunter = null;
+  for (const o of state.fish) {
+    if (o !== f && !o.dead && o.state === 'hunt' && o.huntTarget === f) { fleeing = true; hunter = o; break; }
+  }
+  if (fleeing && (f.state === 'seek' || f.state === 'wander' || f.state === 'joy' || f.state === 'heart')) {
+    // 被盯上了：放弃转圈 / 心形巡游，先逃命
+    if (f.joy) { f.joy = null; f.joyCd = Math.max(f.joyCd || 0, 4); }
+    f.heartEv = null;
+    f.state = 'wander';
+    f.pellet = null;
+    f.retarget = 0.25;
+  }
+
+  if (f.state === 'hunt') {
+    const prey = f.huntTarget;
+    if (!prey || prey.dead || !state.fish.includes(prey)) {
+      f.state = 'wander';
+      f.huntTarget = null;
+      f.huntTimer = 0;
+      f.retarget = 0;
+    } else {
+      tx = prey.x;
+      ty = prey.y;
+      speed = Math.max(def.speed * 2.6, 22) * (f.fullness < 25 ? 0.85 : 1);
+    }
+  }
+  if (f.state === 'breed') {
+    const ev = breedingFor(f.species);
+    if (!ev || (ev.a !== f && ev.b !== f)) {
+      f.state = 'wander';
+      f.retarget = 0;
+    } else {
+      // 两条亲鱼绕着爱巢缓缓打转守候
+      const side = ev.a === f ? -1 : 1;
+      tx = ev.x + side * 35 + Math.cos(t * 2.1 + f.phase) * 3;
+      ty = ev.y - 5 + Math.sin(t * 1.7 + f.phase) * 4;
+      speed = Math.max(13, def.speed * 1.1);
+    }
+  }
+  if (f.state === 'joy') {
+    const j = f.joy;
+    if (!j) { f.state = 'wander'; f.retarget = 0; }
+    else {
+      const c = joyCenter();
+      const hw = fishInset(f);
+      let tcx = j.cx, tcy = j.cy;
+      if (c) { tcx = c.x; tcy = c.y; }
+      // 圆心夹在缸内：整圈都不会游出玻璃
+      tcx = clamp(tcx, TANK_VIEW.x + j.r + hw, TANK_VIEW.x + TANK_VIEW.w - j.r - hw);
+      tcy = clamp(tcy, TANK_VIEW.y + 18 + j.r * 0.78, 190 - j.r * 0.78);
+      // 圆心柔和地追着鼠标，而不是死死绑在鼠标上：轨迹更顺滑自然
+      const follow = 1 - Math.exp(-dt * 3.4);
+      j.cx += (tcx - j.cx) * follow;
+      j.cy += (tcy - j.cy) * follow;
+      j.age += dt;
+      const u = clamp(j.age / j.dur, 0, 1);
+      // 缓起缓收的角速度 + 从当前远近平滑收拢到绕圈半径 + 轻微摆动，避免机械正圆
+      const prog = u - (0.5 / (Math.PI * 2)) * Math.sin(Math.PI * 2 * u);
+      j.ang = j.ang0 + j.dir * Math.PI * 2 * prog;
+      const rb = smoothStep(0, 0.32, u);
+      const wob = Math.sin(j.ang * 2 + j.phase) * 1.6 * Math.sin(Math.PI * u);
+      const rr = j.r0 + (j.r - j.r0) * rb + wob;
+      tx = j.cx + Math.cos(j.ang) * rr;
+      ty = j.cy + Math.sin(j.ang) * rr * 0.78;
+      speed = Math.max(def.speed * 3, 72);
+      j.trail -= dt;
+      if (j.trail <= 0) {
+        j.trail = 0.2;
+        spawnHeart(f.x + rnd(-4, 4), f.y - 8, { size: pick([7, 9]), life: rnd(0.7, 1.1) });
+        if (Math.random() < 0.5) spawnSparkles(f.x, f.y - 4, 1, 6, { size: 5 });
+      }
+      if (j.age >= j.dur) endJoy(f);
+    }
+  }
+  if (f.state === 'heart') {
+    const ev = f.heartEv;
+    if (!ev || (ev.a !== f && ev.b !== f)) { f.state = 'wander'; f.heartEv = null; f.retarget = 0; }
+    else {
+      // 沿磨圆后的心形平滑曲线前进：两端稍缓，中段轻快；两条鱼一左一右并排而非简单缩放
+      const u = clamp(ev.age / ev.dur, 0, 1);
+      const base = u - (0.45 / (Math.PI * 2)) * Math.sin(Math.PI * 2 * u);
+      const lag = f === ev.a ? 0 : HEART_LAG;
+      const s = (base - lag) * ev.dir;
+      const pt = heartPoint(ev, s, { x: 0, y: 0 });
+      const eps = 0.004 * (ev.dir >= 0 ? 1 : -1);
+      const pt2 = heartPoint(ev, s + eps, { x: 0, y: 0 });
+      const pt1 = heartPoint(ev, s - eps, { x: 0, y: 0 });
+      let dxn = pt2.x - pt1.x, dyn = pt2.y - pt1.y;
+      const nl = Math.hypot(dxn, dyn) || 1;
+      const nx = -dyn / nl, ny = dxn / nl; // 垂直于游动方向的并排法线
+      const lane = (f === ev.a ? -1 : 1) * 3.4;
+      const pathX = pt.x + nx * lane, pathY = pt.y + ny * lane;
+      // 开场从配对结束时的位置缓缓并入心形轨迹，不瞬移也不生硬拐弯
+      const p0 = f === ev.a ? ev.p0a : ev.p0b;
+      const w = smoothStep(0, ev.enter, ev.age);
+      tx = p0.x + (pathX - p0.x) * w;
+      ty = p0.y + (pathY - p0.y) * w;
+      speed = Math.max(def.speed * 2.2, 58);
+    }
+  }
+  if (f.state === 'seek' && f.pellet && !f.pellet.dead) {
+    const p = f.pellet;
+    tx = p.x;
+    ty = Math.min(p.y - 4, WORLD.sandTop(p.x) - 9);
+    speed *= 1.8;
+  } else if (f.state === 'wander' && fleeing && hunter) {
+    let ax = 0, ay = 0;
+    for (const o of state.fish) {
+      if (o === f || o.dead || o.state !== 'hunt' || o.huntTarget !== f) continue;
+      const ox = f.x - o.x, oy = f.y - o.y;
+      const ol = Math.hypot(ox, oy) || 1;
+      const w0 = 1 / Math.max(20, ol);
+      ax += (ox / ol) * w0;
+      ay += (oy / ol) * w0;
+    }
+    const al = Math.hypot(ax, ay) || 1;
+    tx = f.x + (ax / al) * 70;
+    ty = f.y + (ay / al) * 46;
+    const refuge = layout.refuge(f);
+    if (refuge && refuge.distance < (!grown ? 280 : 155)) {
+      tx = refuge.x; ty = refuge.y;
+      if (refuge.distance <= refuge.radius) {
+        for (const o of state.fish) if (o.huntTarget === f) {
+          o.huntTarget = null; o.state = 'wander'; o.huntCd = rnd(18,28); o.huntTimer = 0;
+        }
+        f.coverTime = 5;
+        spawnBubble(f.x, f.y-8, {size:8});
+        return;
+      }
+      speed *= 1.35;
+    }
+    speed *= f.genes.temper === '胆小' ? 1.24 : 1.06;
+  } else if (f.state === 'wander') {
+    f.retarget -= dt;
+    const dTarget = Math.hypot(f.tx - f.x, f.ty - f.y);
+    if (f.retarget <= 0 || dTarget < 9) {
+      chooseWanderTarget(f, def);
+      f.retarget = rnd(2.0, 5.2);
+    }
+    habitat.school(state.fish, f, dt, mouse);
+    tx = f.tx;
+    ty = f.ty;
+  } else if (f.state === 'seek') {
+    f.state = 'wander';
+  }
+
+  if (f.state === 'joy' || f.state === 'heart') {
+    // 特殊巡游：比例逼近目标点并限速，不走鱼群避让与边界回推，保证轨迹就是完整的圆 / 心形
+    const halfW = fishInset(f);
+    const gain = 9;
+    let wx = (tx - f.x) * gain, wy = (ty - f.y) * gain;
+    const ws = Math.hypot(wx, wy);
+    const cap = Math.max(speed * 1.6, 60);
+    if (ws > cap) { wx *= cap / ws; wy *= cap / ws; }
+    const kk = Math.min(1, dt * 14);
+    f.vx += (wx - f.vx) * kk;
+    f.vy += (wy - f.vy) * kk;
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    f.x = clamp(f.x, TANK_VIEW.x + halfW, TANK_VIEW.x + TANK_VIEW.w - halfW);
+    f.y = clamp(f.y, TANK_VIEW.y + 12, Math.min(204, WORLD.sandTop(f.x) - 11));
+    return;
+  }
+
+  let dx = tx - f.x;
+  let dy = ty - f.y;
+  const len = Math.hypot(dx, dy) || 1;
+  dx /= len; dy /= len;
+
+  // 鱼与鱼之间保持一点私人空间（横向椭圆避让：鱼身宽、高度矮，所以横向让得更开）
+  // 掠食鱼扑向目标猎物时不避让，否则会被「私人空间」推得永远咬不到
+  for (const o of state.fish) {
+    if (o === f || o.dead || o.coverTime > 0) continue;
+    if ((f.state === 'hunt' && f.huntTarget === o) || (fleeing && o === hunter)) continue;
+    const ox = f.x - o.x;
+    const oy = f.y - o.y;
+    const span = SP.FISH[f.species].w * fishDrawScale(f) + SP.FISH[o.species].w * fishDrawScale(o);
+    const nx = ox / clamp(span*1.35, 22, 72);
+    const ny = oy / clamp(span*.86, 16, 40);
+    const d2 = nx * nx + ny * ny;
+    if (d2 < 1 && d2 > 0.0001) {
+      const d = Math.sqrt(d2);
+      const w = (1 - d) * 0.95;
+      dx += (nx / d) * w;
+      dy += (ny / d) * w * 0.7;
+    }
+  }
+
+  // 边界柔性回推：按每种鱼的绘制半宽留出玻璃壁厚度，别让鱼身被缸体切掉
+  const halfW = fishInset(f);
+  const minX = TANK_VIEW.x + halfW, maxX = TANK_VIEW.x + TANK_VIEW.w - halfW;
+  if (f.x < minX) dx += (minX - f.x) * 0.09;
+  if (f.x > maxX) dx -= (f.x - maxX) * 0.09;
+  const topMin = Math.max(def.yMin, TANK_VIEW.y + 16);
+  if (f.y < topMin) dy += (topMin - f.y) * 0.1;
+  if (f.state !== 'seek' && f.y > def.yMax) dy -= (f.y - def.yMax) * 0.1;
+
+  const dl = Math.hypot(dx, dy);
+  if (dl > 1.55) { dx /= dl; dy /= dl; }
+  const stateSeek = f.state === 'seek';
+  const k = 1-Math.exp(-dt*(stateSeek ? 5.6 : 2.35));
+  let dvx = dx * speed;
+  let dvy = dy * speed;
+  if (f.state === 'wander' && !fleeing) {
+    // 顺势滑行并提前绕开玻璃，近目标缓行。主动觅食、躲避和巡游不受影响。
+    const phase=t*def.bobRate+f.phase;
+    const coast=f.species==='betta' ? .77+.27*Math.sin(phase*.91) : .86+.17*Math.sin(phase*.74);
+    const approach=clamp(len/38,.48,1);
+    const vertical=f.species==='seahorse'||f.species==='jelly';
+    const arc=Math.sin(phase*.51)*Math.min(1,len/45);
+    dvx=(dvx-dy*speed*arc*.24)*coast*approach;
+    dvy=(dvy+dx*speed*arc*.37)*coast*approach;
+    dvy+=Math.sin(phase)*def.bobAmp*def.speed*(vertical ? .3 : .12);
+    if (f.species==='jelly') dvy-=Math.sin(f.stroke*Math.PI*2)*5;
+    const clearance=dvx>0?maxX-f.x:f.x-minX;
+    if(clearance<24){
+      dvx*=clamp(clearance/24,0,1);
+      dvy+=(f.y>(topMin+def.yMax)/2?-1:1)*speed*.46*(1-clamp(clearance/24,0,1));
+      if(clearance<9) f.retarget=0;
+    }
+  }
+  f.vx += (dvx - f.vx) * k;
+  f.vy += (dvy - f.vy) * k;
+  f.x += f.vx * dt;
+  f.y += f.vy * dt;
+
+  // 硬边界（同样给玻璃壁留出鱼身宽度）
+  f.x = clamp(f.x, TANK_VIEW.x + halfW, TANK_VIEW.x + TANK_VIEW.w - halfW);
+  const lowLimit = f.state === 'seek' && f.pellet ? Math.min(WORLD.sandTop(f.x) - 6, TANK_VIEW.y + TANK_VIEW.h - 22) : Math.min(204, WORLD.sandTop(f.x) - 11);
+  if (f.y > lowLimit) { f.y = lowLimit; if (f.vy > 0) f.vy *= -0.25; }
+  f.y = Math.max(TANK_VIEW.y + 12, f.y);
+
+  // 掠食者追上猎物 → 一口吞掉
+  if (f.state === 'hunt' && f.huntTarget && !f.huntTarget.dead) {
+    const prey = f.huntTarget;
+    const psp = SP.FISH[prey.species];
+    const reach = Math.max(8, (psp ? psp.w : 20) * growthFactor(prey) * FISH_SCALE * 0.55);
+    if (dist2(f.x, f.y, prey.x, prey.y) <= reach * reach) {
+      eatPrey(f, prey);
+      return;
+    }
+  }
+
+  // 吃到了鱼食！
+  if (f.state === 'seek' && f.pellet && !f.pellet.dead) {
+    const p = f.pellet;
+    const d2 = dist2(f.x, f.y + 2, p.x, p.y - 2);
+    if (d2 <= 15 * 15) {
+      eatPellet(f, p);
+    }
+  }
+
+  // 吃饱并成鱼后定时吐金币
+  if (isGrown(f) && f.fullness >= 45) {
+    f.coinTimer -= dt;
+    if (f.coinTimer <= 0) {
+      f.coinTimer = coinInterval(f) * rnd(0.9, 1.12);
+      spawnCoin(f.x + f.facing * rnd(2, 8), f.y - 14, coinValue(f));
+      if (Math.random() < 0.55) spawnBubble(f.x + rnd(-6, 6), f.y - 10, { size: 6, vy: -rnd(16, 26) });
+    }
+  } else {
+    f.coinTimer = Math.max(f.coinTimer, 1.4);
+  }
+
+  // 偶尔吐个小泡泡
+  f.bubbleTimer -= dt;
+  if (f.bubbleTimer <= 0) {
+    f.bubbleTimer = rnd(6, 12);
+    spawnBubble(f.x + f.facing * SP.FISH[f.species].w * fishDrawScale(f) * (f.yaw??1), f.y - 6, { size: pick([6, 6, 8]), vy: -rnd(12, 22), wob: rnd(2, 5) });
+  }
+}
+
+function chooseWanderTarget(f, def) {
+  // 默认闲游范围略收进玻璃壁，鱼身不会贴着木框
+  const inset = fishInset(f) + 9;
+  let xMin = TANK_VIEW.x + inset, xMax = TANK_VIEW.x + TANK_VIEW.w - inset, yMin = Math.max(def.yMin, TANK_VIEW.y + 22), yMax = def.yMax;
+  if (f.species === 'ray') {
+    xMin = 70; xMax = W - 70; yMin = Math.max(def.yMin, 160); yMax = def.yMax + 4;
+  } else if (f.species === 'jelly') {
+    xMin = 60; xMax = W - 60;
+  } else if (f.species === 'seahorse') {
+    xMin = 48; xMax = W - 48; yMin = Math.max(def.yMin, 112); yMax = def.yMax - 4;
+  } else if (f.species === 'mermaid') {
+    xMin = 72; xMax = W - 72; yMin = Math.max(def.yMin, 78); yMax = def.yMax - 4;
+  }
+  if (xMax < xMin + 20) { const mid = (xMin + xMax) / 2; xMin = mid - 10; xMax = mid + 10; }
+  // 同时考虑鱼群间距、惯性方向和可用转弯空间。
+  let bestX = rnd(xMin, xMax), bestY = rnd(yMin, yMax), bestScore = -Infinity;
+  for (let k = 0; k < 6; k++) {
+    const cx = rnd(xMin, xMax);
+    const cy = rnd(yMin, yMax);
+    let nearest = 1e9;
+    for (const o of state.fish) {
+      if (o === f) continue;
+      const d = Math.hypot(o.x - cx, (o.y - cy) * 1.35);
+      if (d < nearest) nearest = d;
+    }
+    const forward=(cx-f.x)*f.facing;
+    const room=f.facing>0?xMax-f.x:f.x-xMin;
+    const distance=Math.hypot(cx-f.x,cy-f.y);
+    const score=Math.min(95,nearest)+clamp(forward/2,-28,35)*clamp(room/54,0,1)
+      -Math.abs(distance-def.speed*4)*.25-Math.max(0,38-distance);
+    if(score>bestScore){ bestScore=score; bestX=cx; bestY=cy; }
+  }
+  f.tx = bestX;
+  f.ty = bestY;
+}

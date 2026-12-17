@@ -126,11 +126,22 @@
     ribbon(158,57,26,9+5*cos(phase*2),2,.7,'#45b3bc','#aeffdb');
   }
   // 按需生成，未打开商店、未饲养斗鱼时不占帧缓存。
+  const cache = new Map();
+  let used = 0;
+  fish.release = () => cache.clear();
+  fish.cachedFrames = () => cache.size;
+  fish.trim = now => {
+    if (!cache.size || now-used<30000) return false;
+    fish.release();
+    return true;
+  };
   for(let i=0;i<count;i++){
     Object.defineProperty(fish.frames,i,{configurable:true,get(){
+      used=performance.now();
+      if (cache.has(i)) return cache.get(i);
       const canvas=newCanvas(200,125);
       portrait(canvas.getContext('2d'),i*2*PI/count);
-      Object.defineProperty(fish.frames,i,{value:canvas});
+      cache.set(i,canvas);
       return canvas;
     }});
   }

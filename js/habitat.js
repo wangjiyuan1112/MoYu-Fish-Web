@@ -17,22 +17,34 @@ window.AQHabitat = (() => {
     const from = field => choose([a, b])[field];
     const roll = Math.random();
     return genes({
-      color: roll < 0.005 ? '星辉' : roll < 0.08 ? choose(['白化','黄金','夜蓝']) : from('color'),
-      pattern: Math.random() < 0.25 ? choose(patterns.slice(1)) : from('pattern'),
-      size: Math.random() < 0.18 ? choose([0.92, 1.08]) : from('size'),
-      temper: Math.random() < 0.25 ? choose(tempers) : from('temper'),
+      color: roll < BALANCE.star ? '星辉' : roll < BALANCE.mutation ? choose(['白化','黄金','夜蓝']) : from('color'),
+      pattern: Math.random() < BALANCE.pattern ? choose(patterns.slice(1)) : from('pattern'),
+      size: Math.random() < BALANCE.resize ? choose([0.92, 1.08]) : from('size'),
+      temper: Math.random() < BALANCE.temperament ? choose(tempers) : from('temper'),
     });
   }
   function describe(f) {
     const g = f.genes;
     return (g.color === '原色' ? '' : g.color) + (g.pattern === '素色' ? '' : g.pattern);
   }
-  const cache = new WeakMap();
+  // 变异贴图按实际像素预算淘汰，避免多个品种、花纹同时常驻。
+  let cache = new WeakMap();
+  const recent = new Map();
+  let pixels = 0;
+  function clearPaint() {
+    cache = new WeakMap();
+    recent.clear();
+    pixels = 0;
+  }
   function paint(frame, g) {
     if (g.color === '原色' && g.pattern === '素色') return frame;
     if (!cache.has(frame)) cache.set(frame, new Map());
     const variants = cache.get(frame), key = g.color + g.pattern;
-    if (variants.has(key)) return variants.get(key);
+    if (variants.has(key)) {
+      const hit=variants.get(key), entry=recent.get(hit);
+      recent.delete(hit); recent.set(hit,entry);
+      return hit;
+    }
     const c = document.createElement('canvas');
     c.width = frame.width; c.height = frame.height;
     const p = c.getContext('2d');
@@ -57,6 +69,15 @@ window.AQHabitat = (() => {
       }
     }
     variants.set(key, c);
+    recent.set(c,{variants,key});
+    pixels+=c.width*c.height;
+    while (pixels>8*1024*1024) {
+      const old=recent.keys().next().value;
+      const entry=recent.get(old);
+      entry.variants.delete(entry.key);
+      recent.delete(old);
+      pixels-=old.width*old.height;
+    }
     return c;
   }
 
@@ -118,5 +139,5 @@ window.AQHabitat = (() => {
       },
     };
   }
-  return { genes, inherit, describe, paint, school, shrimp };
+  return { genes, inherit, describe, paint, clearPaint, cachedPixels:()=>pixels, school, shrimp };
 })();
