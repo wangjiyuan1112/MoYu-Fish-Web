@@ -67,7 +67,7 @@ window.AQLayout = (() => {
       p.restore();
     }
     const ids=pieces.map(([k])=>base(k));
-    function draw(front,t,editing=false) {
+    function draw(front,t,editing=false, target=ctx) {
       const current=state(), pos=positions();
       let next=0;
       for(let i=0;i<ids.length;i++) if(current.decor[ids[i]]) next |= 1<<i;
@@ -92,14 +92,14 @@ window.AQLayout = (() => {
           paintPiece(pen,r,t);
         }
         if(editing) {
-          for(const item of stack) paintPiece(ctx,item.r,t);
+          for(const item of stack) paintPiece(target,item.r,t);
           return;
         }
         layers.set(front,stack);
       }
       for(const item of layers.get(front)){
-        if(item.image) ctx.drawImage(item.image,0,0,480,270);
-        else paintPiece(ctx,item.r,t);
+        if(item.image) target.drawImage(item.image,0,0,480,270);
+        else paintPiece(target,item.r,t);
       }
     }
     function open() {
@@ -162,7 +162,11 @@ window.AQLayout = (() => {
       }
       return {render,press,move,release(){drag=null;},cancel(){state().layouts=JSON.parse(before);state().layoutIndex=index;}};
     }
-    return { point, refuge, draw, open };
+    function hasForeground() {
+      const pos=positions();
+      return pieces.some(([key,,,front])=>state().decor[base(key)] && (pos[key]?.front ?? front));
+    }
+    return { point, refuge, draw, open, hasForeground };
   }
   return { create, sanitize };
 })();

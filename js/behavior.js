@@ -354,7 +354,11 @@ function updateFish(f, dt) {
     else if(companionTarget(f,def)) {
       dancing = f.bond===100 && knock && f.curiousUntil>t && t-knock.at<5 && !weak && !f.belly;
       speed *= 1.25;
-    } else habitat.school(state.fish, f, dt, mouse);
+    } else {
+      habitat.school(state.fish, f, dt, mouse);
+      // 只有闲游有轻微的远慢近快，追食和追猎仍使用原速度。
+      speed *= 1 + .11*f.depth;
+    }
     if (weak) speed *= .45;
     tx = f.tx;
     ty = f.ty;
@@ -398,7 +402,9 @@ function updateFish(f, dt) {
     const d2 = nx * nx + ny * ny;
     if (d2 < 1 && d2 > 0.0001) {
       const d = Math.sqrt(d2);
-      const w = (1 - d) * 0.95;
+      // 水层相隔较远的两条鱼可以交错而过。
+      const separation = Math.max(0, 1 - Math.abs(f.depth - o.depth));
+      const w = (1 - d) * .95 * separation;
       dx += (nx / d) * w;
       dy += (ny / d) * w * 0.7;
     }
@@ -519,6 +525,22 @@ function chooseWanderTarget(f, def) {
     xMin = 72; xMax = W - 72; yMin = Math.max(def.yMin, 78); yMax = def.yMax - 4;
   }
   if (xMax < xMin + 20) { const mid = (xMin + xMax) / 2; xMin = mid - 10; xMax = mid + 10; }
+  // 远景闲游时偶尔借道拱洞或草丛。目标选在另一侧的开阔水面，
+  // 不让鱼停在石柱内部。没有改写觅食、受惊、跟随或手动召唤的目标。
+  if (f.depth < -.46 && !(f.scatterUntil > t)) {
+    const grass = layout.refuge(f);
+    const cross = (cx,cy) => {
+      f.tx = clamp(cx,xMin,xMax);
+      f.ty = clamp(cy,yMin,yMax);
+    };
+    if (WORLD.sceneId === 'C' && f.x < 185 && f.y < 161) {
+      if (f.x < 103 || f.x < 143 && f.facing > 0) return cross(163,120+14*Math.sin(f.phase));
+      if (f.facing < 0) return cross(77,112+12*Math.cos(f.phase));
+    }
+    if (grass && grass.distance < 85) {
+      return cross(grass.x + (f.x < grass.x ? 1 : -1)*grass.radius*1.75,grass.y-14);
+    }
+  }
   // 同时考虑鱼群间距、惯性方向和可用转弯空间。
   let bestX = rnd(xMin, xMax), bestY = rnd(yMin, yMax), bestScore = -Infinity;
   for (let k = 0; k < 6; k++) {

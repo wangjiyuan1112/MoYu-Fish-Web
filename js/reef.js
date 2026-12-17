@@ -184,7 +184,35 @@
     {id:'C',name:'石拱遗迹',beds:[[34,204,24,1],[105,218,17,1],[376,198,22,-1]],sand:'M116 219 L316 206 299 238 401 250 H124 L190 237Z'},
     {id:'D',name:'洞窟',beds:[[28,238,94,1],[148,235,18,1],[451,246,86,-1]],sand:'M91 231 H410 V250 H91Z'}
   ];
-  for(const scene of scenes) scene.clip=new Path2D(scene.sand);
+  // 沿 reef.png 三行原画勾出近处的实物，拱洞、珊瑚分枝之间保留水域。
+  const outcrops = {
+    A: 'M0 346L94 336 117 374 156 364 227 383 249 434 319 451 347 496 368 489 387 512H0Z ' +
+       'M1024 346L911 374 761 426 722 501 717 480 695 483 676 512H1024Z',
+    C: 'M0 654L24 588 54 575 63 553 101 537 130 546 132 552 150 557 165 554 229 580 237 588 ' +
+       '244 630 252 626 273 638 282 692 277 694 289 778 306 781 320 827 201 828 198 779 ' +
+       '201 777 195 695 190 692 180 651 156 630 128 629 117 650 109 653 96 757 143 768 ' +
+       '165 851 205 873 218 887 239 954 272 970 302 1024H0Z ' +
+       'M632 1024L712 901 891 879 931 889 918 870 878 848 853 840 845 832 853 818 865 820 ' +
+       '872 833 887 836 881 818 893 811 902 824 901 844 938 866 933 844 895 800 868 794 ' +
+       '859 786 866 768 877 770 885 783 896 784 893 759 904 752 918 762 915 794 936 812 ' +
+       '947 788 939 758 928 745 926 729 938 720 948 726 955 748 968 735 957 709 967 701 ' +
+       '975 713 982 697 995 701 996 710 982 725 986 742 966 768 960 794 991 773 998 751 ' +
+       '1013 744 1024 754 1020 765 1009 774 1024 776 1024 791 1002 785 964 807 950 831 ' +
+       '961 849 980 838 988 808 1005 800 1018 808 1019 817 1004 824 1001 852 962 879 ' +
+       '958 898 1024 921V1024Z',
+    D: 'M0 1024H277L248 1058 163 1079 144 1101 92 1115 65 1156 0 1237Z ' +
+       'M789 1024L812 1061 866 1078 898 1127 930 1138 1024 1271V1024Z ' +
+       'M0 1421L85 1436 139 1471 177 1501 181 1536H0Z M1024 1425L935 1442 864 1471 830 1503 818 1536H1024Z'
+  };
+  for (const [i,s] of scenes.entries()) {
+    s.clip = new Path2D(s.sand);
+    s.rocks = new Path2D();
+    s.rocks.addPath(new Path2D(outcrops[s.id]), new DOMMatrix([w/1024,0,0,h/508,x,y-(512*i+2)*h/508]));
+    s.openWater = new Path2D();
+    s.openWater.rect(x,y,w,h);
+    s.openWater.addPath(s.rocks);
+  }
+
   const key='moyu-reef-scene';
   const url=new URL(location.href);
   let choice=url.searchParams.get('scene');
@@ -216,6 +244,92 @@
     a:rand(i)*488-5, b:Math.pow(rand(i+201),1.8), phase:6.28*rand(i+300),
     length:5+rand(i+555)*23
   }));
+  // 远处的剪影不进入生物列表。小群沿不同水流横渡，头鱼先升降，后排依次跟随。
+  const minnow = new Path2D('M-.32 0Q-.08 -.24 .22 -.13L.49 0Q.16 .2 -.11 .11Z');
+  const fork = new Path2D('M-.24 0L-.54 -.18 -.49 0 -.54 .18Z');
+  const formation = [[0,0],[12,-5],[15,5],[24,-9],[28,1],[31,10],[39,-4],[43,7],
+    [44,15],[51,-10],[56,1],[62,10],[67,-4],[73,16],[80,5],[87,-8]];
+  const shoals = [
+    {level:86, speed:7.3, offset:332, size:10.3, count:12, alpha:.31},
+    {level:134, speed:-4.1, offset:367, size:7.6, count:16, alpha:.24},
+    {level:65, speed:-3.2, offset:18, size:5.8, count:9, alpha:.19}
+  ].map((group,k) => ({
+    ...group,
+    members:Array.from({length:group.count},(_,i) => ({
+      lag: formation[i][0] * group.size / 9 + rand(i+k*61)*3,
+      lift: formation[i][1] * (k===1 ? -1 : .93) + (rand(i+89*k)-.5)*4,
+      scale:.68+rand(i+k*73)*.52,
+      beat:rand(i+26*k)*6.28
+    }))
+  }));
+  function openSea(ctx,t,night,lowPower) {
+    ctx.save();
+    ctx.clip(scene.openWater,'evenodd');
+    const cave=scene.id==='D';
+    const fog=ctx.createLinearGradient(0,56,0,221);
+    fog.addColorStop(0,'#57cfe000');
+    fog.addColorStop(.66,cave?'#3da6ce20':'#59dbeb19');
+    fog.addColorStop(1,'#02355300');
+    ctx.globalAlpha=1-night*.56;
+    ctx.fillStyle=fog;
+    ctx.fillRect(x,y,w,h);
+    ctx.fillStyle=cave?'#021f38':'#052f49';
+    for (const group of shoals) {
+      const {speed,level,size,offset,alpha,members}=group;
+      const dir=Math.sign(speed);
+      const lead=(offset+t*Math.abs(speed))%600;
+      for(let i=0;i<members.length;i++){
+        if(lowPower && i%3===2) continue;
+        const {lag,lift,scale,beat}=members[i];
+        const drift=t-lag*.058;
+        const a=drift*.35+level;
+        const u=(dir>0?lead:480-lead)-dir*lag+3*sin(beat+t*.53);
+        if(u<x-size || u>x+w+size) continue;
+        const v=level+9*sin(a)+5*cos(.19*drift)+lift*(.97+.14*cos(a))+1.4*sin(beat+t*.73);
+        const length=size*scale;
+        ctx.save();
+        ctx.translate(u,v);
+        ctx.scale(dir*length,length);
+        ctx.rotate(.21*cos(a)+.07*sin(beat+t*1.1));
+        ctx.globalAlpha=alpha*(.7+.3*scale)*(1-.22*night);
+        ctx.fill(minnow);
+        if(!lowPower && i%3===0) {
+          ctx.fillStyle='#9de5e5';
+          ctx.globalAlpha*=.42+.38*sin(t*1.2+beat);
+          ctx.fillRect(-.1,-.12,.29,.043);
+          ctx.fillStyle=cave?'#021f38':'#052f49';
+          ctx.globalAlpha=alpha*(1-.22*night);
+        }
+        ctx.translate(-.25,0);
+        ctx.scale(.84+.16*cos(beat+t*4),1);
+        ctx.translate(.25,0);
+        ctx.fill(fork);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 光柱里的悬浮微粒大小不一，越近漂移越快，进入光柱时更亮。
+  const plankton=Array.from({length:64},(_,i)=>({
+    u:rand(i+707)*480, v:rand(i+112)*210, phase:rand(i+37)*6.28,
+    r:.36+.65*rand(i+845)**2
+  }));
+  function suspended(ctx,t,night) {
+    const {source,slope,spread}=optics[scene.id];
+    ctx.save();
+    ctx.clip(scene.openWater,'evenodd');
+    ctx.fillStyle='#c0faff';
+    for(const {u,v,phase,r} of plankton){
+      const py=235-(v+t*(.6+1.8*r))%210;
+      const px=u+7*sin(phase+t*.43)+4*sin(phase+t*.25);
+      const ray=Math.max(0,1-Math.abs(px-source-(py-y)*slope)/(spread+44));
+      const shimmer=.5+.5*cos(t*(.58+r*.4)+phase);
+      ctx.globalAlpha=(.08+ray*.38)*shimmer*(1-night*.7)*Math.min(1,(235-py)/20,(py-25)/20);
+      ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
   function water(ctx,t,night,warm) {
     const {source,spread,slope,intensity,tint,reach}=optics[scene.id];
     const sun=source+5*swell(41,t*.5);
@@ -362,7 +476,10 @@
     },
     get sceneName(){return scene.name;},
     get sceneId(){return scene.id;},
-    drawBackdrop(ctx,t,light) {
+    get rocks(){return scene.rocks;},
+    get openWater(){return scene.openWater;},
+    drawGrass:grass,
+    drawBackdrop(ctx,t,light,withGrass=true,lowPower=false) {
       const {night,hour}=light;
       const morning=Math.max(0,1-Math.abs(hour-7)/2)*(1-night);
       const evening=hour>12 ? light.dusk : 0;
@@ -375,9 +492,11 @@
       ctx.fillRect(x,y,w,h);
       ctx.fillStyle='rgba(250,235,166,'+morning*.13+')';
       ctx.fillRect(x,y,w,h);
+      openSea(ctx,t,night,lowPower);
       water(ctx,t,night,evening+morning*.7);
+      if(!lowPower) suspended(ctx,t,night);
       caustics(ctx,t,night);
-      grass(ctx,t,night);
+      if(withGrass) grass(ctx,t,night);
       ctx.restore();
     },
     drawLighting(ctx,light){

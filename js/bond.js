@@ -112,7 +112,7 @@ function companionTarget(f,def) {
   }
   return aim(mouse.x+side*15,mouse.y+10*Math.sin(f.phase));
 }
-function drawFriend(f,x,y,w,h){
+function drawFriend(ctx,f,x,y,w,h){
   if(f.bond<100)return;
   ctx.save();ctx.translate(x-f.facing*w*.31,y-h*.31+Math.sin(t*3+f.phase)*1.3);
   ctx.scale(.75,.75);ctx.fillStyle='#ff8ebc';ctx.strokeStyle='#fff1b6';ctx.lineWidth=1.4;

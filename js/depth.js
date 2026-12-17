@@ -1,0 +1,136 @@
+'use strict';
+// 深度只属于当前鱼缸视图。-1 在礁石后，0 保留原画，+1 贴近玻璃。
+const waterDepth = (() => {
+  const tau = 2 * Math.PI;
+  const smooth = (v) => {
+    const u = Math.max(0, Math.min(1, v));
+    return u * u * (3 - 2 * u);
+  };
+  // 在中景略停一停。每条鱼入缸时错开行程，转向与摆尾不重置深度。
+  function route(angle) {
+    const v = Math.cos(angle);
+    return Math.sign(v) * smooth((Math.abs(v) - .23) / .77);
+  }
+  function start(f, index) {
+    f.depthAngle = index * 1.58 + Math.floor(index / 3) * .67 + .12 * Math.sin(f.phase);
+    f.depth = f.dead || f.grow < GROW_SECONDS || f.fullness < 25 ? 0 : route(f.depthAngle);
+  }
+  function advance(f, dt, now, interested, hunted) {
+    if (f.dead) { f.depth = 0; return; }
+    const pace = 35 + 6 * Math.sin(f.phase);
+    f.depthAngle = (f.depthAngle + dt * tau / pace) % tau;
+    let goal = route(f.depthAngle);
+    let response = .95;
+    if (f.coverTime > 0) {
+      goal = -1;
+      response = 2;
+    } else if (f.state === 'hunt' || hunted) {
+      // 追逐时双方游到造景前，方便点按猎手。
+      goal = .81;
+      response = 2.4;
+    } else if (f.state !== 'wander' || f.fullness < 25 || f.belly || f.grow < GROW_SECONDS) {
+      // 追食、配对时回到同一水层，幼鱼保留正常的成长比例。
+      goal = .12;
+      response = 1.6;
+    } else if (interested || f.curiousUntil > now || f.greetUntil > now || f.happyTimer > 0) {
+      goal = .95;
+      response = 1.15;
+    }
+    f.depth += (goal - f.depth) * (1 - Math.exp(-dt * response));
+  }
+  const z = f => f.dead ? 2 : f.depth;
+  const order = (a,b) => z(a) - z(b) || a.y - b.y;
+  const scale = f => f.dead ? 1 : 1 + f.depth * (f.depth < 0 ? .30 : .19);
+  // 让遮挡在一小段深度内渐入，慢游穿越分界时不会整条鱼突然消失。
+  const behind = f => f.dead ? 0 : smooth((-f.depth - .26) / .32);
+  const inFront = f => f.dead ? 1 : smooth((f.depth - .32) / .38);
+
+  function create(ctx, world, layout) {
+    const {width, height} = ctx.canvas;
+    const ratio = width / 480;
+    function layer() {
+      const pen = window.AQSprites.newCanvas(width,height).getContext('2d');
+      pen.scale(ratio,ratio);
+      return pen;
+    }
+    let back, front, tile;
+    const tints = new Map();
+    let useBack = false, useFront = false;
+
+    // 两张透明层同时用于显示和遮挡，保留叶片之间的空隙、造景缩放与翻转。
+    function backdrop(t, light, state, editing, lowPower) {
+      useBack = state.fish.some(f => behind(f) > 0);
+      useFront = layout.hasForeground();
+      if (useBack) {
+        back ??= layer();
+        back.clearRect(0,0,480,270);
+      }
+      world.drawBackdrop(ctx,t,light,false,lowPower);
+      if (useFront) {
+        front ??= layer();
+        front.clearRect(0,0,480,270);
+        layout.draw(true,t,editing,front);
+      }
+    }
+    function scenery(t, night, editing) {
+      const pen = useBack ? back : ctx;
+      world.drawGrass(pen,t,night);
+      layout.draw(false,t,editing,pen);
+      if (!useBack) return;
+      ctx.drawImage(back.canvas,0,0,480,270);
+      // 岩石本身已经在背景中。仅在合成完毕的遮挡层补入岩石轮廓。
+      back.fillStyle = '#000';
+      back.fill(world.rocks);
+    }
+    function foreground() {
+      if (useFront) ctx.drawImage(front.canvas,0,0,480,270);
+    }
+    function blocked(f,x,y) {
+      const at = pen => pen.getImageData(Math.floor(x*ratio),Math.floor(y*ratio),1,1).data[3] > 175;
+      return (useFront && inFront(f) < .3 && at(front)) || (useBack && behind(f) > .7 && at(back));
+    }
+
+    // 同一分辨率只用一张临时画布。不缩放原图，避免远景的透明鳍缘二次采样。
+    function frame(source, f, night) {
+      if (f.dead || f.depth >= -.01) return source;
+      const {width:w,height:h} = source;
+      const key = w + 'x' + h;
+      if (!tints.has(key)) tints.set(key,window.AQSprites.newCanvas(w,h).getContext('2d'));
+      const pen = tints.get(key);
+      pen.clearRect(0,0,w,h);
+      pen.drawImage(source,0,0);
+      pen.save();
+      pen.globalCompositeOperation = 'source-atop';
+      pen.globalAlpha = -f.depth;
+      const haze = pen.createLinearGradient(0,0,0,h);
+      haze.addColorStop(0,'rgba(94,'+Math.round(206-89*night)+','+Math.round(244-77*night)+',.30)');
+      haze.addColorStop(1,'rgba(13,'+Math.round(97-44*night)+','+Math.round(165-51*night)+',.38)');
+      pen.fillStyle = haze;
+      pen.fillRect(0,0,w,h);
+      pen.restore();
+      return pen.canvas;
+    }
+
+    // 只在可能被遮挡时合成鱼所在的局部区域，发光、皇冠和鳍使用同一张遮罩。
+    function paint(f, draw) {
+      const rear = useBack && behind(f), fore = useFront && 1 - inFront(f);
+      if (!rear && !fore) { draw(ctx); return; }
+      tile ??= layer();
+      const r = f.quality === 'legendary' ? 144 : 60;
+      const x = Math.floor(f.x)-r, y = Math.floor(f.y)-r, d = 2*r;
+      tile.clearRect(x,y,d,d);
+      tile.save();
+      draw(tile);
+      tile.restore();
+      tile.save();
+      tile.globalCompositeOperation = 'destination-out';
+      const part = (dest, src) => dest.drawImage(src.canvas,x*ratio,y*ratio,d*ratio,d*ratio,x,y,d,d);
+      if (rear) { tile.globalAlpha = rear; part(tile,back); }
+      if (fore) { tile.globalAlpha = fore; part(tile,front); }
+      tile.restore();
+      part(ctx,tile);
+    }
+    return {backdrop, scenery, foreground, blocked, frame, paint};
+  }
+  return {start, advance, order, scale, create};
+})();

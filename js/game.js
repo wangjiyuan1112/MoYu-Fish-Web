@@ -73,6 +73,7 @@ const habitat = window.AQHabitat;
 const shrimp = habitat.shrimp(230);
 const layout = window.AQLayout.create({ state: () => state, ctx, world: WORLD, sprites: DECOR_SPR,
   text: txt, rect:pxRect, defs:DECOR_MAP });
+const depthView = waterDepth.create(ctx, WORLD, layout);
 let t = 0;
 let sessionT = 0;
 let lastTs = 0;
@@ -256,6 +257,7 @@ function addFishTo(s, species, opt = {}) {
   };
   f.level = levelFromXp(f.xp);
   if (!dead) digestMeals(f,0);
+  waterDepth.start(f, s.fish.length);
   s.fish.push(f);
   recordFish(s,f);
   return f;
@@ -549,7 +551,7 @@ function computeHover() {
 
 function fishDrawScale(f) {
   return (f.dead ? 1 : growthFactor(f)) * FISH_SCALE * f.genes.size *
-    (SP.FISH[f.species].displayScale || 1) * CREATURE_SCALE;
+    (SP.FISH[f.species].displayScale || 1) * CREATURE_SCALE * waterDepth.scale(f);
 }
 
 function fishInset(f) {
@@ -558,7 +560,7 @@ function fishInset(f) {
 }
 
 function hitFishAt(x, y) {
-  let closest = null, best = Infinity;
+  let closest = null, best = Infinity, body = null;
   for (let i = fishOrder.length - 1; i >= 0; i--) {
     const f = fishOrder[i];
     const sp = SP.FISH[f.species];
@@ -570,9 +572,12 @@ function hitFishAt(x, y) {
     const dx = (x - f.x) / Math.max(16, hw + 4);
     const dy = (y - (f.y + bob)) / Math.max(15, hh * (y > f.y + bob ? 1 + .65*f.belly : 1) + 4);
     const distance = (x-f.x)**2 + (y-f.y-bob)**2;
-    if (dx*dx + dy*dy <= 1 && distance < best) { closest = f; best = distance; }
+    if (dx*dx + dy*dy > 1 || depthView.blocked(f,x,y)) continue;
+    // 优先命中最靠前的可见鱼身，触屏扩大区域仍以最近的鱼为准。
+    if (((x-f.x)/hw)**2 + ((y-f.y-bob)/hh)**2 <= 1 && (!body || waterDepth.order(body,f)<0)) body=f;
+    if (distance < best) { closest = f; best = distance; }
   }
-  return closest;
+  return body || closest;
 }
 
 function hitTurtleAt(x, y) {
@@ -1582,6 +1587,8 @@ function update(dt) {
   shrimp.update(dt, pellets, t);
   assignFeeders();
   for (const f of state.fish.slice()) {
+    const hunted = state.fish.some(o => o.state === 'hunt' && o.huntTarget === f);
+    waterDepth.advance(f,dt,t,ui.tappedFish===f || ui.hoverFish===f,hunted);
     updateFish(f, dt);
     updatePose(f, dt);
   }
@@ -1627,7 +1634,7 @@ function drawPellets() {
   }
 }
 
-function drawCrown(cx, topY) {
+function drawCrown(ctx, cx, topY) {
   ctx.save();
   ctx.translate(cx, topY);
   ctx.fillStyle = '#ffd24a';
@@ -1827,7 +1834,7 @@ function drawBreedingFx() {
 // 金色光晕和星尘只属于渲染层，鱼离缸后轨迹随对象一起释放。
 let aura;
 const goldTrails = new WeakMap();
-function drawLegend(f,x,y,w,h) {
+function drawLegend(ctx,f,x,y,w,h) {
   const phase = t*1.65 + f.phase;
   const pulse = .5 + .5*Math.sin(phase);
   const rx = Math.max(7,w*.59), ry = Math.max(5,h*.63);
@@ -1893,7 +1900,7 @@ function drawLegend(f,x,y,w,h) {
 // 在鱼自身的坐标系内鼓起下腹，保留背、眼和尾鳍的原始动画。
 // 复用一张小画布，整数切片避免转身、缩放时出现缝隙。
 let bellyBuffer;
-function drawFedFish(frame, f, w, h, puffed) {
+function drawFedFish(ctx, frame, f, w, h, puffed) {
   const side = 96;
   if (!bellyBuffer) bellyBuffer = document.createElement('canvas');
   const c = bellyBuffer;
@@ -1920,7 +1927,7 @@ function drawFedFish(frame, f, w, h, puffed) {
 }
 
 function drawFishAll() {
-  fishOrder = state.fish.slice().sort((a, b) => a.y - b.y);
+  fishOrder = state.fish.slice().sort(waterDepth.order);
   const hunted = new Set();
   for (const o of state.fish) {
     if (!o.dead && o.state === 'hunt' && o.huntTarget) hunted.add(o.huntTarget);
@@ -1961,33 +1968,40 @@ function drawFishAll() {
       continue;
     }
 
-    if (f.quality === 'legendary') {
-      if (f.coverTime > 0) goldTrails.delete(f);
-      else drawLegend(f,cxp,cyp,dw*Math.max(.55,f.yaw??1),dh);
-    }
-    ctx.save();
-    if (f.coverTime > 0) ctx.globalAlpha = 0.38;
-    if (f.genes.color === '星辉') { ctx.shadowColor = '#51ffed'; ctx.shadowBlur = 9; }
-    ctx.translate(cxp, cyp);
-    ctx.rotate(f.pitch||0);
-    ctx.scale(f.facing*g*(f.yaw??1),g);
-    const baseDw = sw * 2, baseDh = sh * 2;
-    if (f.belly > 0) drawFedFish(frame,f,baseDw,baseDh,puffed);
-    else ctx.drawImage(frame, -baseDw/2, -baseDh/2, baseDw, baseDh);
-    ctx.restore();
     const topY = cyp - Math.ceil(dh / 2);
     fishTops.set(f, { x: cxp, topY });
-    drawFriend(f,cxp,cyp,dw,dh);
-    if (f.level >= 5 && isGrown(f)) drawCrown(cxp, topY - 5);
-    if (f.quality === 'epic') {
+    depthView.paint(f, ctx => {
+      drawFishGlow(ctx,f,cxp,cyp);
+      if (f.quality === 'legendary') {
+        if (f.coverTime > 0) goldTrails.delete(f);
+        else drawLegend(ctx,f,cxp,cyp,dw*Math.max(.55,f.yaw??1),dh);
+      }
       ctx.save();
-      ctx.globalAlpha = 0.55 + 0.35 * Math.abs(Math.sin(t * 2.2 + f.phase));
-      ctx.fillStyle = '#c89cff';
-      ctx.fillRect(cxp + Math.floor(dw / 2) - 4, topY + 2, 3, 3);
-      ctx.fillStyle = '#f0e0ff';
-      ctx.fillRect(cxp + Math.floor(dw / 2) - 4, topY + 2, 1, 1);
+      ctx.globalAlpha = f.coverTime > 0 ? .38 : 1 + Math.min(0, f.depth) * .09;
+      if (f.genes.color === '星辉') { ctx.shadowColor = '#51ffed'; ctx.shadowBlur = 9; }
+      const image = depthView.frame(frame, f, light.night);
+      if (f.depth > .01) {
+        ctx.filter = 'saturate(' + (1+.19*f.depth) + ') contrast(' + (1+.08*f.depth) + ') brightness(' + (1+.055*f.depth) + ')';
+      }
+      ctx.translate(cxp, cyp);
+      ctx.rotate(f.pitch||0);
+      ctx.scale(f.facing*g*(f.yaw??1),g);
+      const baseDw = sw * 2, baseDh = sh * 2;
+      if (f.belly > 0) drawFedFish(ctx, image,f,baseDw,baseDh,puffed);
+      else ctx.drawImage(image, -baseDw/2, -baseDh/2, baseDw, baseDh);
       ctx.restore();
-    }
+      drawFriend(ctx,f,cxp,cyp,dw,dh);
+      if (f.level >= 5 && isGrown(f)) drawCrown(ctx,cxp, topY - 5);
+      if (f.quality === 'epic') {
+        ctx.save();
+        ctx.globalAlpha = 0.55 + 0.35 * Math.abs(Math.sin(t * 2.2 + f.phase));
+        ctx.fillStyle = '#c89cff';
+        ctx.fillRect(cxp + Math.floor(dw / 2) - 4, topY + 2, 3, 3);
+        ctx.fillStyle = '#f0e0ff';
+        ctx.fillRect(cxp + Math.floor(dw / 2) - 4, topY + 2, 1, 1);
+        ctx.restore();
+      }
+    });
     // 成长标签：鱼苗 / 幼鱼 / 少年鱼（带 1 分钟进度条）
     if (!isGrown(f)) {
       const label = growthStage(f);
@@ -2033,56 +2047,67 @@ function drawFishAll() {
   }
 }
 
+function drawFishGlow(ctx,f,cx,cy) {
+  const n = light.night;
+  if (n < .12) return;
+  ctx.save();
+  const scale = waterDepth.scale(f);
+  ctx.translate(cx,cy);
+  ctx.scale(scale,scale);
+  ctx.translate(-cx,-cy);
+  ctx.globalAlpha = Math.min(1,scale);
+  ctx.globalCompositeOperation = 'lighter';
+  if (f.species === 'jelly') {
+    const r = 30 + Math.sin(t * 2 + f.phase) * 4;
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+    g.addColorStop(0, `rgba(255,140,228,${0.26 * n})`);
+    g.addColorStop(0.5, `rgba(200,120,255,${0.1 * n})`);
+    g.addColorStop(1, 'rgba(160,100,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  } else if (f.species === 'mermaid') {
+    // 美人鱼：金粉色的传说柔光
+    const r = 26 + Math.sin(t * 1.8 + f.phase) * 3;
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+    g.addColorStop(0, `rgba(255,214,150,${0.24 * n})`);
+    g.addColorStop(0.5, `rgba(255,140,200,${0.10 * n})`);
+    g.addColorStop(1, 'rgba(255,120,190,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  } else if (f.species === 'lantern') {
+    // 灯笼鱼：头顶暖黄小灯笼
+    const base = fishDrawScale(f) / scale;
+    const lx = cx + f.facing * 7 * base, ly = cy - 14 * base;
+    const r = 22 + Math.sin(t * 2.4 + f.phase) * 3;
+    const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, r);
+    g.addColorStop(0, `rgba(255,224,130,${0.42 * n})`);
+    g.addColorStop(0.5, `rgba(255,180,80,${0.14 * n})`);
+    g.addColorStop(1, 'rgba(255,150,50,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
+  } else if (f.species === 'eel') {
+    // 电鳗：青蓝电弧微光
+    const fl = 0.6 + 0.4 * Math.abs(Math.sin(t * 6 + f.phase));
+    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, 26);
+    g.addColorStop(0, `rgba(120,230,255,${0.20 * fl * n})`);
+    g.addColorStop(1, 'rgba(60,170,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, 26, 0, Math.PI * 2); ctx.fill();
+  } else if (f.species === 'mandarin' || f.species === 'seahorse') {
+    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, 18);
+    g.addColorStop(0, `rgba(130,240,255,${0.10 * n})`);
+    g.addColorStop(1, 'rgba(80,200,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawNightGlow() {
   const n = light.night;
   if (n < 0.12) return;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (const f of state.fish) {
-    if (f.dead) continue;
-    if (f.species === 'jelly') {
-      const r = 30 + Math.sin(t * 2 + f.phase) * 4;
-      const g = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, r);
-      g.addColorStop(0, `rgba(255,140,228,${0.26 * n})`);
-      g.addColorStop(0.5, `rgba(200,120,255,${0.1 * n})`);
-      g.addColorStop(1, 'rgba(160,100,255,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.fill();
-    } else if (f.species === 'mermaid') {
-      // 美人鱼：金粉色的传说柔光
-      const r = 26 + Math.sin(t * 1.8 + f.phase) * 3;
-      const g = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, r);
-      g.addColorStop(0, `rgba(255,214,150,${0.24 * n})`);
-      g.addColorStop(0.5, `rgba(255,140,200,${0.10 * n})`);
-      g.addColorStop(1, 'rgba(255,120,190,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.fill();
-    } else if (f.species === 'lantern') {
-      // 灯笼鱼：头顶暖黄小灯笼
-      const lx = f.x + f.facing * 7 * fishDrawScale(f), ly = f.y - 14 * fishDrawScale(f);
-      const r = 22 + Math.sin(t * 2.4 + f.phase) * 3;
-      const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, r);
-      g.addColorStop(0, `rgba(255,224,130,${0.42 * n})`);
-      g.addColorStop(0.5, `rgba(255,180,80,${0.14 * n})`);
-      g.addColorStop(1, 'rgba(255,150,50,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
-    } else if (f.species === 'eel') {
-      // 电鳗：青蓝电弧微光
-      const fl = 0.6 + 0.4 * Math.abs(Math.sin(t * 6 + f.phase));
-      const g = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, 26);
-      g.addColorStop(0, `rgba(120,230,255,${0.20 * fl * n})`);
-      g.addColorStop(1, 'rgba(60,170,255,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(f.x, f.y, 26, 0, Math.PI * 2); ctx.fill();
-    } else if (f.species === 'mandarin' || f.species === 'seahorse') {
-      const g = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, 18);
-      g.addColorStop(0, `rgba(130,240,255,${0.10 * n})`);
-      g.addColorStop(1, 'rgba(80,200,255,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(f.x, f.y, 18, 0, Math.PI * 2); ctx.fill();
-    }
-  }
   if (state.decor.gundam) {
     // 探机残骸的绿色电子眼
     const [gx,gy] = layout.point('gundam',246,186);
@@ -2191,17 +2216,22 @@ function drawScene() {
   ctx.rect(TANK_VIEW.x, TANK_VIEW.y, TANK_VIEW.w, TANK_VIEW.h);
   ctx.clip();
   resetLabels();
-  WORLD.drawBackdrop(ctx, t, light);
-  drawOcean(false);
+  depthView.backdrop(t,light,state,!!editing,lowPower);
+  if (visit) {
+    ctx.save();
+    ctx.clip(WORLD.openWater,'evenodd');
+    drawOcean(false);
+    ctx.restore();
+  }
   scoopTargets.length = 0;
-  layout.draw(false,t,!!editing);
+  depthView.scenery(t,light.night,!!editing);
   drawTurtle();
   drawChest();
   drawPellets();
   drawHeartFx();
+  depthView.foreground();
   drawFishAll();
   drawBreedingFx();
-  layout.draw(true,t,!!editing);
   shrimp.draw(ctx, WORLD.shrimpFloor, t, WORLD.drawShrimp, CREATURE_SCALE);
   drawFeeder();
   WORLD.drawLighting(ctx, light, t);
