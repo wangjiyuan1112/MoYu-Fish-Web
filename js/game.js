@@ -67,6 +67,7 @@ const HUD_TIPS = { 'hud:shop': '海底鱼店', 'hud:sound': '音效', 'hud:menu'
 // ------------------------------------------------------------------
 let api = null;
 let isDesktop = false;
+let desktopDev = false; // 未打包的 Electron 开发态才默认挂载作弊器
 let desktopOnTop = true; // 桌面端：鱼缸是否显示在桌面最上方（右键菜单可开关，主进程持久化）
 let isTest = false;
 let scenario = '';
@@ -200,7 +201,7 @@ function addFishTo(s, species, opt = {}) {
   const def = SPECIES[species];
   if (!def) return null;
   const owned = s.fish.filter((f) => f.species === species).length;
-  const nickname = opt.nickname || def.names.find(name => !s.fish.some(f => f.nickname === name)) || def.name + (owned + 1) + '号';
+  const nickname = String(opt.nickname || def.names.find(name => !s.fish.some(f => f.nickname === name)) || def.name + (owned + 1) + '号').slice(0, NICK_MAX);
   const startX = opt.x ?? rnd(80, 400);
   const startY = opt.y ?? rnd(Math.max(def.yMin, 96), Math.min(def.yMax, 172));
   const dead = Boolean(opt.dead);
@@ -279,7 +280,7 @@ function newGameState() {
     food: 8,
     foodMax: 12,
     foodRegen: 0,
-    ocean:oceanLog(), family:[], strains:[],
+    ocean:oceanLog(), family:[], strains:[], seen:blankSeen(),
     fish: [], reserve: [], pausedSpecies: [],
     decor: emptyDecor(),       // 当前摆放在缸里的装饰（额外 +2% 吐币加成）
     decorOwned: emptyDecor(),  // 已购买的装饰（收起来后仍保留拥有权，可免费再摆上）
@@ -363,7 +364,7 @@ function loadState() {
         const f = addFishTo(s, rawF.species, {
           uid: typeof rawF.uid === 'string' && rawF.uid && ![...s.fish,...s.reserve].some(f => f.uid === rawF.uid) ? rawF.uid : undefined,
           parents: rawF.parents, genes: rawF.genes, born: rawF.born, ...bondData(rawF),
-          nickname: typeof rawF.nickname === 'string' && rawF.nickname ? rawF.nickname.slice(0, 10) : undefined,
+          nickname: typeof rawF.nickname === 'string' && rawF.nickname ? rawF.nickname.slice(0, NICK_MAX) : undefined,
           xp,
           sinceFed: savedSince, meals: rawF.meals, overfedDeath: rawF.overfedDeath,
           dead: Boolean(rawF.dead),
@@ -382,6 +383,7 @@ function loadState() {
     const seconds = elapsed + s.foodRegen;
     s.food = Math.min(s.foodMax, s.food + Math.floor(seconds / FOOD_PERIOD));
     s.foodRegen = s.food < s.foodMax ? seconds % FOOD_PERIOD : 0;
+    restoreSeen(s, d.seen);
     return s;
   } catch {
     storageBlocked = true;
@@ -392,7 +394,7 @@ function loadState() {
 
 function snapshot() {
   return {
-      ocean:state.ocean, family:state.family, strains:state.strains,
+      ocean:state.ocean, family:state.family, strains:state.strains, seen:state.seen,
       v: 2, lowPower, layouts: state.layouts, layoutIndex: state.layoutIndex,
       chestWait: chest.active ? CHEST_FIRST_DELAY : chest.timer,
       nests: breedings.filter(b => state.fish.includes(b.a) && state.fish.includes(b.b) && !b.a.dead && !b.b.dead)
@@ -429,6 +431,68 @@ function savedFish(f) {
         breedCooldown: Math.round(f.breedCooldown * 10) / 10,
         coinTimer: Math.round(f.coinTimer * 10) / 10, petCooldown: Math.round(f.petCooldown * 10) / 10,
   };
+}
+
+function blankSeen() {
+  return { ocean: encounters.map(() => false), strains: [], bonds: {} };
+}
+function captureSeen(s) {
+  const bonds = {};
+  for (const f of [...s.fish, ...s.reserve]) {
+    if (!f || f.dead) continue;
+    bonds[f.uid] = bondStage(f);
+  }
+  return {
+    ocean: s.ocean.counts.map((c) => c > 0),
+    strains: s.strains.slice(),
+    bonds,
+  };
+}
+function restoreSeen(s, raw) {
+  // 旧档没有已读记录时，按当前进度视为已看过，避免一上来就铺满红点。
+  if (!raw || typeof raw !== 'object') {
+    s.seen = captureSeen(s);
+    return;
+  }
+  const bonds = {};
+  if (raw.bonds && typeof raw.bonds === 'object') {
+    for (const [uid, stage] of Object.entries(raw.bonds)) {
+      if (typeof uid === 'string' && uid.length < 80) bonds[uid] = sanitizeInt(stage, 0, 4, 0);
+    }
+  }
+  s.seen = {
+    ocean: encounters.map((_, i) => Boolean(raw.ocean && raw.ocean[i])),
+    strains: habitat.strains.filter((k) => Array.isArray(raw.strains) && raw.strains.includes(k)),
+    bonds,
+  };
+}
+function bookTabUnread(tab) {
+  const seen = state && state.seen;
+  if (!seen) return false;
+  if (tab === 0) return state.ocean.counts.some((c, i) => c > 0 && !seen.ocean[i]);
+  if (tab === 1) return state.strains.some((s) => !seen.strains.includes(s));
+  if (tab === 3) {
+    for (const f of [...state.fish, ...state.reserve]) {
+      if (!f || f.dead) continue;
+      const stage = bondStage(f);
+      if (stage > 0 && !(seen.bonds[f.uid] >= stage)) return true;
+    }
+  }
+  return false;
+}
+function bookUnread() {
+  return bookTabUnread(0) || bookTabUnread(1) || bookTabUnread(3);
+}
+function acknowledgeBook(tab) {
+  if (!state.seen) state.seen = blankSeen();
+  if (tab === 0) state.seen.ocean = state.ocean.counts.map((c) => c > 0);
+  else if (tab === 1) state.seen.strains = state.strains.slice();
+  else if (tab === 3) {
+    for (const f of [...state.fish, ...state.reserve]) {
+      if (f && !f.dead) state.seen.bonds[f.uid] = bondStage(f);
+    }
+  } else return;
+  markDirty();
 }
 
 function protectSave(reason) {
@@ -600,9 +664,11 @@ function fishBob(f) {
 // ------------------------------------------------------------------
 // 粒子与提示
 // ------------------------------------------------------------------
+let toastLeaving = null;
 function addToast(text, dur = 2.2) {
-  toasts.push({ text, life: dur, dur });
-  if (toasts.length > 3) toasts.shift();
+  toasts.push({ text, life: dur, dur, age: 0 });
+  // 只保留当前这一条和后面排队的几条，避免提示越积越长
+  if (toasts.length > 6) toasts.splice(1, toasts.length - 6);
 }
 
 function notify(text, kind = 'info') {
@@ -801,12 +867,20 @@ function updateFloats(dt) {
 }
 
 function updateToasts(dt) {
-  let w = 0;
-  for (let i = 0; i < toasts.length; i++) {
-    toasts[i].life -= dt;
-    if (toasts[i].life > 0) toasts[w++] = toasts[i];
+  if (toastLeaving) {
+    toastLeaving.leave += dt;
+    if (toastLeaving.leave >= 0.24) toastLeaving = null;
   }
-  toasts.length = w;
+  if (toasts.length) {
+    const head = toasts[0];
+    head.age = (head.age || 0) + dt;
+    head.life -= dt;
+    if (head.life <= 0) {
+      toastLeaving = { text: head.text, leave: 0 };
+      toasts.shift();
+      if (toasts[0]) toasts[0].age = 0;
+    }
+  }
   if (ui.shopMsg) {
     ui.shopMsg.life -= dt;
     if (ui.shopMsg.life <= 0) ui.shopMsg = null;
@@ -940,6 +1014,8 @@ function eatPellet(f, p) {
   f.state = 'wander';
   f.retarget = 0;
   const before = f.fullness;
+  // 以吃下去之前的饱腹为准：安全区间（未过饱）里的这一口仍加亲密度。
+  const safeHandFeed = f.fullness <= 100 || f.meals.length <= 1;
   if (!p.automatic && f.meals.length === 3) protectSave('过量投喂前');
   if (!p.automatic) f.meals.push(DIGEST_SECONDS);
   f.sinceFed = 0;
@@ -977,7 +1053,7 @@ function eatPellet(f, p) {
     addToast(f.nickname + (danger ? ' 已达 140%，再吃一粒会撑死！' : ' 已达 120%，请暂停投喂'), 3.5);
     AUDIO.sfx('deny');
   }
-  if(!p.automatic && !f.belly) interact(f,true);
+  if (!p.automatic && safeHandFeed) interact(f, true);
   // 吃到鱼食很开心：绕着鼠标转一圈
   startJoy(f);
 }
@@ -1060,6 +1136,26 @@ function scoopDeadFish(f) {
   AUDIO.sfx('scoop');
   if (ui.hoverFish === f) { ui.hoverFish = null; ui.hoverFishAt = t; }
   if (ui.hoverLock === f.species) ui.hoverLock = null;
+  markDirty();
+  saveNow();
+}
+
+/** 水面有死鱼时一次捞走，避免逐条去点被挡住的鱼身。 */
+function scoopAllDead() {
+  const dead = state.fish.filter((f) => f.dead);
+  if (!dead.length) return;
+  const n = dead.length;
+  const spot = dead[Math.floor(dead.length / 2)];
+  state.fish = state.fish.filter((f) => !f.dead);
+  for (const f of dead) {
+    for (let i = 0; i < 4; i++) spawnBubble(f.x + rnd(-10, 10), f.y + rnd(-4, 6), { size: 8, vy: -rnd(18, 34), wob: rnd(2, 6) });
+    if (ui.hoverLock === f.species) ui.hoverLock = null;
+  }
+  spawnSparkles(spot.x, spot.y - 4, 8, 16, { size: 7 });
+  addFloat(spot.x, spot.y - 18, '捞走', '#bfeaf5');
+  addToast(n > 1 ? `一次捞走了 ${n} 条小鱼，可以养新的啦` : `把 ${spot.nickname} 捞走了…腾出位置，可以养新的小鱼啦`, 2.6);
+  AUDIO.sfx('scoop');
+  if (ui.hoverFish && ui.hoverFish.dead) { ui.hoverFish = null; ui.hoverFishAt = t; }
   markDirty();
   saveNow();
 }
@@ -1265,11 +1361,13 @@ function drawHeartFx() {
     ctx.restore();
     const remain = Math.max(0, Math.ceil(ev.dur - ev.age));
     const label = `心形 ${remain}s`;
-    requestLabel({
-      kind: 'mini', x: ev.cx, y: ev.cy - 13.6 * ev.k - 20,
-      w: Math.max(18, Math.ceil(measureText(label)) + 8), h: 17, priority: 7,
-      text: label, bg: '#4b1b32', border: '#04111c', color: '#ffe1ee',
+    const offer = () => ({
+      kind: 'mini', shared: ev, x: ev.cx, y: ev.cy - 13.6 * ev.k - 16,
+      w: Math.max(36, Math.ceil(measureText(label, 11)) + 12), h: 14, priority: 7,
+      text: label, fill: 'rgba(120, 48, 78, 0.4)', stroke: 'rgba(255, 210, 226, 0.42)', color: '#ffe8f2',
     });
+    offerStatus(ev.a, 60, offer);
+    offerStatus(ev.b, 60, offer);
   }
 }
 
@@ -1665,74 +1763,195 @@ function drawCrown(ctx, cx, topY) {
 // （饥饿合并为「×N 饿」、死鱼「捞」横向错开、心形 / 孕育 / 成长标签互不遮挡且避开鱼身与顶部通知）
 // ------------------------------------------------------------------
 function requestLabel(spec) { labelQueue.push(spec); }
-function resetLabels() { labelQueue.length = 0; }
+let fishStatus = new Map();
+function resetLabels() { labelQueue.length = 0; fishStatus = new Map(); }
+// 同一条鱼只留最高优先级的一条头顶状态：危险 > 过饱 > 饥饿 > 孕育 > 心形 > 成长 > 行为。
+// 亲密度不占头顶，悬停信息卡里可以看到完整档位。
+function offerStatus(fish, rank, build) {
+  if (!fish || fish.dead) return;
+  const prev = fishStatus.get(fish);
+  if (prev && prev.rank >= rank) return;
+  fishStatus.set(fish, { rank, build });
+}
+function fishTopOf(f) {
+  const sp = SP.FISH[f.species];
+  const g = fishDrawScale(f);
+  const puffed = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
+  const dh = (puffed ? 32 : sp.h) * 2 * g;
+  const bob = f.dead ? 0 : fishBob(f) * g;
+  return { x: f.x, topY: f.y + bob - Math.ceil(dh / 2) };
+}
+function flushStatuses() {
+  const hungry = [];
+  const shared = new Set();
+  for (const slot of fishStatus.values()) {
+    const spec = slot.build();
+    if (!spec) continue;
+    if (spec.hunger) { hungry.push(spec.fish); continue; }
+    if (spec.shared) {
+      if (shared.has(spec.shared)) continue;
+      shared.add(spec.shared);
+    }
+    requestLabel(spec);
+  }
+  fishStatus = new Map();
+  drawHungerClusters(hungry);
+}
+function drawHungerClusters(list) {
+  if (!list.length) return;
+  const clusters = [];
+  for (const f of list) {
+    const near = clusters.find((c) => c.some((m) => Math.hypot(m.x - f.x, (m.y - f.y) * 1.25) < 60));
+    if (near) near.push(f); else clusters.push([f]);
+  }
+  for (const c of clusters) {
+    const tops = c.map(fishTopOf);
+    const topMin = Math.min(...tops.map((o) => o.topY));
+    if (c.length >= 2) {
+      const text = `×${c.length} 饿`;
+      const ax = tops.reduce((s, o) => s + o.x, 0) / tops.length;
+      requestLabel({
+        kind: 'hunger', text, x: ax, y: topMin - 14,
+        w: Math.max(28, Math.ceil(measureText(text, 11)) + 18), h: 14, priority: 9,
+      });
+    } else {
+      requestLabel({ kind: 'hunger', text: '饿', x: tops[0].x, y: topMin - 14, w: 28, h: 14, priority: 9 });
+    }
+  }
+}
 function labelOverlapArea(ax, ay, aw, ah, bx, by, bw, bh) {
   const ox = Math.min(ax + aw, bx + bw) - Math.max(ax, bx);
   if (ox <= 0) return 0;
   const oy = Math.min(ay + ah, by + bh) - Math.max(ay, by);
   return oy > 0 ? ox * oy : 0;
 }
+function drawMiniIcon(kind, x, y, color) {
+  ctx.save();
+  ctx.translate(x + 6, y + 6);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.1;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (kind === 'belly') {
+    ctx.globalAlpha = 0.95;
+    ctx.beginPath();
+    ctx.arc(0, 0.4, 4.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath();
+    ctx.arc(0, 1.5, 2.05, Math.PI * 0.16, Math.PI * 0.84);
+    ctx.stroke();
+  } else if (kind === 'heart') {
+    ctx.beginPath();
+    ctx.moveTo(0, 3.1);
+    ctx.bezierCurveTo(-4.1, 0.2, -2.1, -3.1, 0, -1.15);
+    ctx.bezierCurveTo(2.1, -3.1, 4.1, 0.2, 0, 3.1);
+    ctx.fill();
+  } else if (kind === 'sprout') {
+    ctx.beginPath();
+    ctx.moveTo(0, 3.6);
+    ctx.quadraticCurveTo(0.2, 0, 0, -3.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-2.1, -0.8, 2.3, 1.45, -0.7, 0, Math.PI * 2);
+    ctx.ellipse(2.2, -1.8, 2.3, 1.45, 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(0, -3.6);
+    ctx.bezierCurveTo(3.1, -0.4, 2.5, 3.2, 0, 3.5);
+    ctx.bezierCurveTo(-2.5, 3.2, -3.1, -0.4, 0, -3.6);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function drawSoftBar(x, y, w, h, opt) {
+  const radius = Math.min(7, h / 2);
+  ctx.save();
+  ctx.fillStyle = opt.fill;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.fill();
+  ctx.strokeStyle = opt.stroke || 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  let textX = x + w / 2;
+  let align = 'center';
+  if (opt.icon) {
+    drawMiniIcon(opt.icon, x + 1, y + (h - 12) / 2, opt.ink || '#fff');
+    textX = x + 15;
+    align = 'left';
+  }
+  txt(opt.text, textX, y + Math.max(0, (h - (opt.size || 11)) / 2) - 1, {
+    align, color: opt.color || '#f7fffb', size: opt.size || 11, shadow: false,
+  });
+  ctx.restore();
+}
+function drawThinMeter(x, y, w, p, color) {
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillRect(x, y, w, 2);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, Math.max(1, Math.round(w * p)), 2);
+}
 function drawRequestedLabel(r, x, y, w, h) {
   switch (r.kind) {
     case 'hunger': {
-      const pulse = 0.74 + 0.26 * Math.sin(t * 6 + x * 0.11);
+      const pulse = 0.82 + 0.18 * Math.sin(t * 5 + x * 0.11);
       ctx.save();
       ctx.globalAlpha *= pulse;
-      pxRect(x, y, w, h, '#3b0f0e', 2);
-      pxRect(x + 1, y + 1, w - 2, h - 2, '#c7382b', 1);
-      ctx.fillStyle = 'rgba(255,214,170,0.35)';
-      ctx.fillRect(x + 3, y + 1, w - 6, 1);
-      txt(r.text, x + w / 2, y + 1, { align: 'center', color: '#fff0d8', shadow: false });
+      drawSoftBar(x, y, w, h, {
+        fill: 'rgba(146, 52, 44, 0.42)', stroke: 'rgba(255, 198, 184, 0.5)',
+        icon: 'drop', ink: '#ffd4c8', text: r.text, color: '#fff3ec',
+      });
       ctx.restore();
       break;
     }
     case 'scoop': {
-      scoopTargets.push({ x, y, w, h, fish:r.fish });
-      pxRect(x, y, w, h, '#2d1708', 2);
-      pxRect(x + 1, y + 1, w - 2, h - 2, '#ffd76a', 1);
-      ctx.fillStyle = '#fff3c0';
-      ctx.fillRect(x + 3, y + 1, w - 6, 1);
-      txt('捞', x + w / 2, y + 2, { align: 'center', color: '#3d1e05', shadow: false });
+      scoopTargets.push({ x, y, w, h, fish: r.fish });
+      drawSoftBar(x, y, w, h, {
+        fill: 'rgba(255, 214, 126, 0.9)', stroke: 'rgba(120, 72, 16, 0.45)',
+        text: '捞', color: '#3d2508', size: 12,
+      });
+      break;
+    }
+    case 'belly': {
+      const danger = r.danger;
+      drawSoftBar(x, y, w, h, {
+        fill: danger ? 'rgba(168, 52, 46, 0.5)' : 'rgba(186, 112, 36, 0.46)',
+        stroke: danger ? 'rgba(255, 190, 176, 0.62)' : 'rgba(255, 220, 160, 0.62)',
+        icon: 'belly', ink: danger ? '#ffd2c8' : '#ffe6c4',
+        text: r.text, color: danger ? '#ffe4dc' : '#fff1d8',
+      });
       break;
     }
     case 'mini': {
-      pxRect(x, y, w, h, r.border || '#04111c', 2);
-      pxRect(x + 1, y + 1, w - 2, h - 2, r.bg || '#4b1b32', 1);
-      txt(r.text, x + w / 2, y + 1, { align: 'center', color: r.color || '#ffe1ee', shadow: false });
+      drawSoftBar(x, y, w, h, {
+        fill: r.fill || 'rgba(18, 42, 58, 0.42)',
+        stroke: r.stroke || 'rgba(190, 230, 240, 0.4)',
+        text: r.text, color: r.color || '#f3fbff',
+      });
       break;
     }
     case 'grow': {
-      const f = r.f;
-      pxRect(x, y, w, h, '#04111c', 2);
-      pxRect(x + 1, y + 1, w - 2, h - 2, '#0d3550', 1);
-      ctx.fillStyle = 'rgba(160,235,255,0.25)';
-      ctx.fillRect(x + 3, y + 1, w - 6, 1);
-      txt(r.text, x + w / 2, y + 1, { align: 'center', color: '#f2fbff', shadow: false });
-      const p = growthPercent(f);
-      ctx.fillStyle = '#04111c';
-      ctx.fillRect(x + 3, y + 14, w - 6, 4);
-      ctx.fillStyle = '#7fe08a';
-      ctx.fillRect(x + 3, y + 14, Math.max(1, Math.round((w - 6) * p)), 4);
-      ctx.fillStyle = 'rgba(255,255,255,0.28)';
-      ctx.fillRect(x + 3, y + 14, Math.max(1, Math.round((w - 6) * p)), 1);
+      drawSoftBar(x, y, w, 13, {
+        fill: 'rgba(12, 46, 64, 0.4)', stroke: 'rgba(176, 230, 255, 0.42)',
+        icon: 'sprout', ink: '#d7f6ff', text: r.text, color: '#f2fbff',
+      });
+      drawThinMeter(x + 4, y + 14, w - 8, growthPercent(r.f), 'rgba(150, 224, 168, 0.95)');
       break;
     }
     case 'breed': {
       const b = r.b;
       const p = clamp(b.age / b.dur, 0, 1);
-      const pw = w - 2;
-      pxRect(x, y, w, 20, '#04111c', 2);
-      pxRect(x + 1, y + 1, w - 2, 18, b.mermaid ? '#4a3410' : '#4b1b32', 1);
-      ctx.drawImage(ICONS.heart, x + 5, y + 4, 12, 12);
-      txt(r.text, x + 23, y + 3, { color: b.mermaid ? '#ffe7a8' : '#ffe1ee', shadow: false });
-      const bw = pw - 8;
-      pxRect(x + 4, y + 22, bw + 2, 7, '#04111c', 0);
-      ctx.fillStyle = '#123246';
-      ctx.fillRect(x + 5, y + 23, bw, 5);
-      ctx.fillStyle = b.mermaid ? '#ffd76a' : '#ff9cc2';
-      ctx.fillRect(x + 5, y + 23, Math.max(1, Math.round(bw * p)), 5);
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ctx.fillRect(x + 5, y + 23, Math.max(1, Math.round(bw * p)), 1);
+      drawSoftBar(x, y, w, 14, {
+        fill: b.mermaid ? 'rgba(96, 70, 24, 0.42)' : 'rgba(120, 48, 78, 0.4)',
+        stroke: 'rgba(255, 214, 228, 0.42)',
+        icon: 'heart', ink: b.mermaid ? '#ffe7a8' : '#ffd0e4',
+        text: r.text, color: b.mermaid ? '#fff0c8' : '#ffe8f2',
+      });
+      drawThinMeter(x + 4, y + 15, w - 8, p, b.mermaid ? 'rgba(255, 214, 120, 0.95)' : 'rgba(255, 176, 204, 0.95)');
       break;
     }
     default: break;
@@ -1754,7 +1973,7 @@ function layoutAndDrawLabels() {
     });
   }
   // 顶部通知条 / 新手提示占据的区域要让开，避免「捞」「饿」被盖住
-  const toastCount = toasts.length ? Math.min(2, toasts.length) : 0;
+  const toastCount = (toasts.length || toastLeaving) ? 1 : 0;
   const hintOn = !state.tutorialDone && sessionT < 22 && !toastCount && !ui.modal && !ui.menu;
   const minY = Math.max(TANK_VIEW.y + 2, 32 + toastCount * 23 + (hintOn ? 23 : 0) + 1);
   const maxBottom = TANK_VIEW.y + TANK_VIEW.h - 3;
@@ -1826,11 +2045,14 @@ function drawBreedingFx() {
     ctx.restore();
     // 顶部标签 + 进度条：交给统一标签排版，避免压在鱼或其它标签上
     const remain = Math.max(0, Math.ceil(b.dur - b.age));
-    const label = `孕育中 ${remain}s`;
-    const tw = Math.ceil(measureText(label));
-    const pw = tw + 32;
-    const py0 = Math.max(TANK_VIEW.y + 4, Math.round(b.y - 58 - Math.sin(t * 3 + b.x * 0.1) * 1.5));
-    requestLabel({ kind: 'breed', x: b.x, y: py0 - 1, w: pw, h: 29, priority: 8, b, text: label });
+    const label = `孕育 ${remain}s`;
+    const offer = () => {
+      const tw = Math.ceil(measureText(label, 11));
+      const py0 = Math.max(TANK_VIEW.y + 4, Math.round(b.y - 36 - Math.sin(t * 3 + b.x * 0.1)));
+      return { kind: 'breed', shared: b, x: b.x, y: py0, w: tw + 22, h: 18, priority: 8, b, text: label };
+    };
+    offerStatus(b.a, 70, offer);
+    offerStatus(b.b, 70, offer);
   }
 }
 
@@ -1935,14 +2157,6 @@ function drawFishAll() {
   for (const o of state.fish) {
     if (!o.dead && o.state === 'hunt' && o.huntTarget) hunted.add(o.huntTarget);
   }
-  // 饥饿鱼按相近位置聚类：同一片区域只合成一枚「×N 饿」，不再挤成一团压住鱼
-  const hungryFish = state.fish.filter((f) => !f.dead && f.fullness < 25);
-  const hungerClusters = [];
-  for (const f of hungryFish) {
-    const near = hungerClusters.find((c) => c.some((m) => Math.hypot(m.x - f.x, (m.y - f.y) * 1.25) < 60));
-    if (near) near.push(f); else hungerClusters.push([f]);
-  }
-  const fishTops = new Map();
   for (const f of fishOrder) {
     const sp = SP.FISH[f.species];
     const idx = f.dead ? 0 : Math.floor((f.stroke||0)*sp.frames.length);
@@ -1972,7 +2186,6 @@ function drawFishAll() {
     }
 
     const topY = cyp - Math.ceil(dh / 2);
-    fishTops.set(f, { x: cxp, topY });
     depthView.paint(f, ctx => {
       drawFishGlow(ctx,f,cxp,cyp);
       if (f.quality === 'legendary') {
@@ -2005,49 +2218,47 @@ function drawFishAll() {
         ctx.restore();
       }
     });
-    // 成长标签：鱼苗 / 幼鱼 / 少年鱼（带 1 分钟进度条）
     if (!isGrown(f)) {
-      const label = growthStage(f);
-      requestLabel({
-        kind: 'grow', f, text: label, x: cxp,
-        y: topY - 21 - (f.level >= 5 ? 8 : 0),
-        w: Math.max(32, Math.ceil(measureText(label)) + 10), h: 20, priority: 5,
+      offerStatus(f, 50, () => {
+        const label = growthStage(f);
+        const top = fishTopOf(f);
+        return {
+          kind: 'grow', f, text: label, x: top.x,
+          y: top.topY - 16 - (f.level >= 5 ? 6 : 0),
+          w: Math.max(40, Math.ceil(measureText(label, 11)) + 20), h: 17, priority: 5,
+        };
       });
     }
     if (f.fullness > 100) {
       const danger = f.fullness >= 140;
-      const text = (danger ? '危险 ' : '过饱 ') + Math.ceil(f.meals[0]) + 's';
-      requestLabel({kind:'mini',text,x:cxp,y:topY-17,w:Math.ceil(measureText(text))+8,h:17,
-        priority:9,bg:danger?'#942525':'#884510',border:'#391915',color:'#fff1cf'});
-    }
-    // 捕食 / 逃命标签
-    if (f.coverTime > 0) {
-      requestLabel({ kind:'mini', text:'藏', x:cxp, y:topY-16,w:20,h:17,priority:6,bg:'#095041',border:'#082820',color:'#9effbd' });
-    } else if (f.state === 'hunt') {
-      const label = '猎';
-      requestLabel({ kind: 'mini', text: label, x: cxp, y: topY - 16, w: Math.max(16, Math.ceil(measureText(label)) + 8), h: 17, priority: 4, bg: '#5a1414', border: '#260606', color: '#ffd3c4' });
-    } else if (hunted.has(f)) {
-      const label = '逃';
-      requestLabel({ kind: 'mini', text: label, x: cxp, y: topY - 16, w: Math.max(16, Math.ceil(measureText(label)) + 8), h: 17, priority: 4, bg: '#0c3a4e', border: '#03141d', color: '#bff0ff' });
-    }
-  }
-  // 饥饿标签：单条显示「饿」，同区域两条以上合成「×N 饿」
-  for (const c of hungerClusters) {
-    if (!c.length) continue;
-    const tops = c.map((f) => fishTops.get(f)).filter(Boolean);
-    if (!tops.length) continue;
-    const topMin = Math.min(...tops.map((o) => o.topY));
-    if (c.length >= 2) {
-      const text = `×${c.length} 饿`;
-      const ax = tops.reduce((s, o) => s + o.x, 0) / tops.length;
-      requestLabel({
-        kind: 'hunger', text, x: ax, y: topMin - 18,
-        w: Math.max(14, Math.ceil(measureText(text)) + 10), h: 16, priority: 9,
+      offerStatus(f, danger ? 100 : 90, () => {
+        const top = fishTopOf(f);
+        const text = Math.max(1, Math.ceil(f.meals[0] || 0)) + 's';
+        return {
+          kind: 'belly', danger, text, x: top.x, y: top.topY - 8,
+          w: Math.ceil(measureText(text, 11)) + 20, h: 14, priority: danger ? 10 : 9,
+        };
       });
-    } else {
-      requestLabel({ kind: 'hunger', text: '饿', x: tops[0].x, y: topMin - 16, w: 14, h: 16, priority: 9 });
+    } else if (f.fullness < 25) {
+      offerStatus(f, 80, () => ({ hunger: true, fish: f }));
+    }
+    if (f.coverTime > 0) {
+      offerStatus(f, 40, () => softAction(f, '藏', 'rgba(12, 78, 64, 0.42)', 'rgba(170, 240, 200, 0.45)', '#d9ffe8'));
+    } else if (f.state === 'hunt') {
+      offerStatus(f, 40, () => softAction(f, '猎', 'rgba(92, 28, 28, 0.42)', 'rgba(255, 186, 170, 0.4)', '#ffd8cc'));
+    } else if (hunted.has(f)) {
+      offerStatus(f, 40, () => softAction(f, '逃', 'rgba(14, 58, 78, 0.42)', 'rgba(180, 230, 255, 0.4)', '#dff6ff'));
     }
   }
+}
+
+function softAction(f, text, fill, stroke, color) {
+  const top = fishTopOf(f);
+  return {
+    kind: 'mini', text, x: top.x, y: top.topY - 12,
+    w: Math.max(24, Math.ceil(measureText(text, 11)) + 12), h: 14, priority: 4,
+    fill, stroke, color,
+  };
 }
 
 function drawFishGlow(ctx,f,cx,cy) {
@@ -2235,6 +2446,7 @@ function drawScene() {
   depthView.foreground();
   drawFishAll();
   drawBreedingFx();
+  flushStatuses();
   shrimp.draw(ctx, WORLD.shrimpFloor, t, WORLD.drawShrimp, CREATURE_SCALE);
   drawFeeder();
   WORLD.drawLighting(ctx, light, t);
@@ -2275,6 +2487,16 @@ function drawHUD() {
     addHot(id,a,4,width,21);
   }
   drawTab('book:open',332,4,48,'图鉴',false);
+  if (bookUnread()) {
+    ctx.beginPath();
+    ctx.fillStyle = '#ff5d6c';
+    ctx.arc(374, 6, 3.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff6ea';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
+  drawScoopAll();
   if(visit) {
     const label=encounters[visit.id][0]+(visit.id===0?' ×2':'');
     txt(label,271,8,{...ink,align:'center',size:11});
@@ -2295,6 +2517,22 @@ function drawHUD() {
   }
 }
 
+function drawScoopAll() {
+  const n = deadFishCount();
+  if (!n || ui.modal || ui.menu) return;
+  const text = n > 1 ? `一键捞走 ${n}` : '一键捞走';
+  const w = Math.ceil(measureText(text, 11)) + 16;
+  const h = 16;
+  const x = TANK_VIEW.x + 8;
+  const y = TANK_VIEW.y + 6;
+  drawSoftBar(x, y, w, h, {
+    fill: 'rgba(255, 214, 126, 0.82)',
+    stroke: 'rgba(120, 72, 16, 0.4)',
+    text, color: '#3d2508', size: 11,
+  });
+  addHot('hud:scoop-all', x, y, w, h);
+}
+
 function drawPill(text, cx, y, opt = {}) {
   const size = opt.size || 12;
   const alpha = opt.alpha ?? 1;
@@ -2311,10 +2549,23 @@ function drawPill(text, cx, y, opt = {}) {
   return { x, y, w, h };
 }
 
+function drawActiveToast(y) {
+  if (toastLeaving) {
+    const u = clamp(toastLeaving.leave / 0.22, 0, 1);
+    drawPill(toastLeaving.text, W / 2, y, { alpha: 1 - u });
+  }
+  const n = toasts[0];
+  if (!n || toastLeaving) return;
+  const enter = clamp((n.age || 0) / 0.2, 0, 1);
+  const fade = n.life < 0.28 ? clamp(n.life / 0.28, 0, 1) : 1;
+  drawPill(n.text, W / 2, y, { alpha: fade * (0.35 + 0.65 * enter) });
+}
+
 function drawHintAndToasts() {
   // 新玩家引导提示（第一次投喂/摸鱼后消失；本次会话超过 22 秒也会收起）
   const hudTipShowing = !ui.modal && !ui.menu && HUD_TIPS[ui.hover];
-  if (!state.tutorialDone && sessionT < 22 && !toasts.length && !hudTipShowing) {
+  const toastOn = toasts.length > 0 || toastLeaving;
+  if (!state.tutorialDone && sessionT < 22 && !toastOn && !hudTipShowing) {
     const text = '单击投喂 · 双击召唤 · 摸头增进感情';
     const w = Math.ceil(measureText(text)) + 40;
     const x = Math.round((W - w) / 2);
@@ -2330,14 +2581,7 @@ function drawHintAndToasts() {
     ctx.restore();
   }
 
-  // 通知条（最多同时显示 2 条，新的在下）
-  const show = toasts.slice(-2);
-  let ty = 32;
-  for (const n of show) {
-    const a = n.life < 0.35 ? clamp(n.life / 0.35, 0, 1) : 1;
-    drawPill(n.text, W / 2, ty, { alpha: a, border: 'rgba(6,18,32,0.95)', fill: 'rgba(9,36,55,0.95)', color: '#fff3d0' });
-    ty += 23;
-  }
+  if (toastOn) drawActiveToast(32);
 }
 
 function toastPill(text, cx, y, opt = {}) { return drawPill(text, cx, y, opt); }
@@ -2364,15 +2608,27 @@ function fmtHuman(sec) {
   return `${r} 秒`;
 }
 
-function touchCardRect() {
-  const w = 324, h = 166;
-  return { x: Math.round((W - w) / 2), y: 70, w, h };
+function fishExtraStatus(f) {
+  if (!f || f.dead) return '';
+  const bits = [];
+  if (f.fullness > 100) bits.push((f.fullness >= 140 ? '危险 ' : '过饱 ') + Math.max(1, Math.ceil(f.meals[0] || 0)) + 's');
+  const nest = breedings.find((b) => b.a === f || b.b === f);
+  if (nest) bits.push('孕育 ' + Math.max(0, Math.ceil(nest.dur - nest.age)) + 's');
+  const heart = heartSwims.find((ev) => ev.a === f || ev.b === f);
+  if (heart) bits.push('心形 ' + Math.max(0, Math.ceil(heart.dur - heart.age)) + 's');
+  return bits.join(' · ');
+}
+function touchCardRect(f) {
+  const extra = f && fishExtraStatus(f);
+  const w = 324, h = extra ? 184 : 166;
+  return { x: Math.round((W - w) / 2), y: 64, w, h };
 }
 /** 触屏 / 手机版：点一下小鱼弹出的放大信息卡（字更大、无需悬停） */
 function drawTouchInfoCard(f) {
   const def = SPECIES[f.species], q = qualityOf(f);
   const left = Math.max(0, FEED_SECONDS - f.sinceFed);
-  const { x, y, w, h } = touchCardRect();
+  const { x, y, w, h } = touchCardRect(f);
+  const extra = fishExtraStatus(f);
   ctx.save();
   ctx.fillStyle = 'rgba(2,10,20,0.3)';
   ctx.fillRect(0, 0, W, H);
@@ -2410,7 +2666,8 @@ function drawTouchInfoCard(f) {
   }
   // 底部提示
   const hint = '♥ '+bondLabel(f)+' · 陪伴第 '+daysTogether(f.born)+' 天 · 再点摸头';
-  txt(hint, x + w / 2, y + h - 26, { size: 15, align: 'center', color: def.predator ? '#ffc2b4' : '#ffd0e2' });
+  txt(hint, x + w / 2, y + h - (extra ? 40 : 26), { size: 15, align: 'center', color: def.predator ? '#ffc2b4' : '#ffd0e2' });
+  if (extra) txt(extra, x + w / 2, y + h - 22, { size: 14, align: 'center', color: '#ffd3b8' });
 }
 
 function drawHoverCard() {
@@ -2435,7 +2692,8 @@ function drawHoverCard() {
     const left = Math.max(0, FEED_SECONDS - f.sinceFed);
     if (!isGrown(f)) {
       // 成长中的鱼苗 / 幼鱼 / 少年鱼
-      const w = 164, h = 98;
+      const babyExtra = fishExtraStatus(f);
+    const w = 164, h = babyExtra ? 112 : 98;
       const x = clamp(Math.round(f.x) + 16, 6, W - w - 6);
       const y = clamp(Math.round(f.y) - 112, 34, H - h - 6);
       panel(x, y, w, h, { fill: '#082334', border: '#04101a', cut: 2, shadow: true });
@@ -2466,14 +2724,17 @@ function drawHoverCard() {
       txt(left ? '断粮倒计时' : '虚弱·待喂', x + 8, y + 68, { color: '#8fb4c0' });
       txt(fmtLeft(left), x + w - 8, y + 68, { align: 'right', color: left < 300 ? '#ff8c7a' : left < 1800 ? '#ffd15a' : '#e4f2f3' });
       txt('♥ '+bondLabel(f)+' · 陪伴第 '+daysTogether(f.born)+' 天', x + w / 2, y + 83, { align: 'center', color: '#9fd8ff' });
+      if (babyExtra) txt(babyExtra, x + 8, y + h - 14, { color: '#ffd3b8' });
       return;
     }
-    const w = 185, h = 116;
+    const extra = fishExtraStatus(f);
+    const w = 185, h = extra ? 130 : 116;
     const x = clamp(Math.round(f.x) + 16, 6, W - w - 6);
     const y = clamp(Math.round(f.y) - 102, 34, H - h - 6);
     panel(x, y, w, h, { fill: '#082334', border: '#04101a', cut: 2, shadow: true });
     txt(f.nickname, x + 8, y + 5, { color: '#ffe9a8' });
     txt('♥ '+bondLabel(f)+' · 陪伴第 '+daysTogether(f.born)+' 天',x+8,y+99,{size:12,color:'#ffb5cf'});
+    if (extra) txt(extra, x + 8, y + 114, { color: '#ffd3b8' });
     txt('Lv.'+f.level,x+w-8,y+5,{align:'right',color:'#ffe36a'});
     txt([habitat.describe(f)||'原色',f.genes.temper,'体型 '+Math.round(f.genes.size*100)+'%'].join(' · '),x+8,y+82,{color:'#8cddc5'});
     txt(q.name, x + 8, y + 20, { color: q.color });
@@ -2509,31 +2770,48 @@ function drawHoverCard() {
 // ------------------------------------------------------------------
 // 帮助 / 关于
 // ------------------------------------------------------------------
+const HELP_SHARED = [
+  '单击水面投喂，双击空白玻璃召唤附近的小鱼。',
+  '亲密度五档：陌生、熟悉、亲近、喜爱、挚友。',
+  '安全饱腹时手喂也加亲密度，过饱后再喂就不加。',
+  '过饱会鼓肚减速，连吃四粒会撑死，可点捞或一键捞走。',
+  '断粮六小时会虚弱。同种成鱼配对后，双亲一起游心形。',
+  '鱼苗一分钟长大。品质越高越值钱，约 1% 是美人鱼。',
+  '海洋奇遇：巨鲸、海豚、水母、珍珠、海流和寄居蟹。',
+  '图鉴收藏奇遇、斗鱼色系、家谱和陪伴，新解锁会亮小红点。',
+  '掠食鱼会追小鱼，点它就能吓停。河豚、水母、美人鱼不会被吞。',
+];
 const HELP_ITEMS = [
-  '单击投喂，双击召唤。摸头增进感情，在图鉴里改名。',
-  '断粮 6 小时虚弱，同鱼 60 秒吃 4 粒会撑死。',
-  '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
-  '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
-  '掠食鱼会追猎吞小鱼，点它一下能吓停；河豚、水母、美人鱼不可吞。',
-  '商店有 16 种鱼、12 件造景（可收起）、4 款鱼缸、自动喂食器；夜里每小时飘来一只宝箱。',
+  ...HELP_SHARED,
+  '商店有 16 种鱼、12 件造景和喂食器。夜间有蓝眼泪与宝箱。',
 ];
 // 网页分享版：没有托盘 / 拖拽，换成浏览器里成立的说明
 const HELP_ITEMS_WEB = [
-  '单击投喂，双击召唤。摸头增进感情，在图鉴里改名。',
-  '断粮 6 小时虚弱，同鱼 60 秒吃 4 粒会撑死。',
-  '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
-  '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
-  '掠食鱼会追猎吞小鱼，点它一下能吓停；河豚、水母、美人鱼不可吞。',
-  '商店有 16 种鱼、12 件造景（可收起）、4 款鱼缸、自动喂食器；夜里每小时飘来一只宝箱；右键或「⋯」开菜单。',
+  ...HELP_SHARED,
+  '商店可买鱼、造景和鱼缸。夜间有蓝眼泪。点「⋯」开菜单。',
 ];
 function helpItems() { return isDesktop ? HELP_ITEMS : HELP_ITEMS_WEB; }
 
 function wrapText(text, maxW, size = 12) {
   const lines = [];
   let cur = '';
+  const chars = [...text];
   const noLineStart = '。，、；：！？）】」』…,.!?;:)';
-  for (const ch of text) {
+  const keepWords = ['夜里', '夜间', '图鉴', '蓝眼泪', '美人鱼', '亲密度', '斗鱼'];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
     if (measureText(cur + ch, size) > maxW && cur) {
+      let breakAt = cur.length;
+      const joined = cur + ch;
+      for (const word of keepWords) {
+        const at = joined.lastIndexOf(word);
+        if (at > 0 && at < cur.length && at + word.length > cur.length) breakAt = Math.min(breakAt, at);
+      }
+      if (breakAt < cur.length) {
+        lines.push(cur.slice(0, breakAt));
+        cur = cur.slice(breakAt) + ch;
+        continue;
+      }
       // 中文避头点：标点不单独掉到下一行开头，宁可略微超出 1 字宽
       if (noLineStart.includes(ch)) {
         lines.push(cur + ch);
@@ -2560,42 +2838,41 @@ function drawHelp() {
   txt('怎么玩', x + 14, y + 11, { size: 24, color: '#ffe7a8' });
   drawHudButton('modal:close', x + w - 28, y + 10, 20, 20, () => drawCloseIcon(x + w - 18, y + 20));
 
-  // 条目（带自动换行）
-  let cy = y + 44;
-  const textX = x + 26;
-  const maxW = w - 38;
+  // 条目（带自动换行）。字距收紧，才能把奇遇、亲密度和图鉴说明放进同一块玻璃。
+  let cy = y + 38;
+  const textX = x + 22;
+  const maxW = w - 34;
   const items = helpItems();
   for (let i = 0; i < items.length; i++) {
     ctx.fillStyle = '#f1bc3d';
-    ctx.fillRect(x + 14, cy + 5, 4, 4);
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fillRect(x + 15, cy + 6, 4, 4);
-    const lines = wrapText(items[i], maxW);
+    ctx.fillRect(x + 12, cy + 4, 3, 3);
+    const lines = wrapText(items[i], maxW, 12);
     for (let j = 0; j < lines.length; j++) {
-      txt(lines[j], textX, cy, { color: j === 0 ? '#e8f4f5' : '#c4dbe0' });
-      cy += 16;
+      txt(lines[j], textX, cy, { size: 12, color: j === 0 ? '#e8f4f5' : '#c4dbe0' });
+      cy += 13;
     }
-    cy += 3;
+    cy += 1;
   }
 
-  // 小贴士与署名：预先拆成短行，避免中文 / 英文单词被生硬截断
-  cy += 3;
+  cy += 2;
   const tips = [
-    ...wrapText('布置海草能让小鱼藏身，清洁虾会吃残饵。菜单可自由造景。', maxW),
+    ...wrapText('海草能让小鱼藏身，清洁虾会吃残饵。菜单里可以自由造景。', maxW, 12),
     ...wrapText(
-      isDesktop ? '拖边角可自由缩放；设置里可调透明度、老板键和备份。' : '设置与存档可导入导出。切到后台会暂停养鱼。',
-      maxW
+      isDesktop ? '拖边角可缩放；设置里可调透明度、老板键和备份。' : '设置与存档可导入导出。切到后台会暂停养鱼。',
+      maxW, 12
     ),
   ];
   for (const line of tips) {
-    txt(line, x + 14, cy, { color: '#ffe08a' });
-    cy += 15;
-  }
-  cy += 4;
-  const credits = wrapText('晴海绘卷 · 实时合成声音 · 界面使用系统字体', maxW);
-  for (const line of credits) {
-    txt(line, x + 14, cy, { color: '#7fa3b1' });
+    if (cy > y + h - 28) break;
+    txt(line, x + 12, cy, { size: 12, color: '#ffe08a' });
     cy += 14;
+  }
+  cy += 2;
+  const credits = wrapText('晴海绘卷 · 实时合成声音 · 界面使用系统字体', maxW, 11);
+  for (const line of credits) {
+    if (cy > y + h - 14) break;
+    txt(line, x + 12, cy, { size: 11, color: '#7fa3b1' });
+    cy += 13;
   }
 }
 
@@ -2828,15 +3105,7 @@ function drawUI() {
   }
 
   // 商店使用页脚显示通知，避免遮挡商品和页签。
-  if (ui.modal && ui.modal !== 'shop') {
-    const show = toasts.slice(-2);
-    let ty = 32;
-    for (const n of show) {
-      const a = n.life < 0.35 ? clamp(n.life / 0.35, 0, 1) : 1;
-      drawPill(n.text, W / 2, ty, { alpha: a });
-      ty += 23;
-    }
-  }
+  if (ui.modal && ui.modal !== 'shop' && (toasts.length || toastLeaving)) drawActiveToast(32);
 }
 
 // ==================================================================
@@ -2988,6 +3257,7 @@ function performAction(id) {
     return;
   }
   switch (id) {
+    case 'hud:scoop-all': scoopAllDead(); break;
     case 'hud:shop': openShop(ui.shopTab || 'fish'); break;
     case 'hud:sound': toggleSound(); AUDIO.sfx('click'); break;
     case 'hud:menu':
@@ -3144,7 +3414,7 @@ function onPointerDown(e) {
   if (greetDolphin(p)) return;
   // 触屏信息卡：点卡片任意处也算再点一下（摸摸头）
   if (touchMode && ui.tappedFish && state.fish.includes(ui.tappedFish) && !ui.tappedFish.dead && t - ui.tappedAt < 6) {
-    const cr = touchCardRect();
+    const cr = touchCardRect(ui.tappedFish);
     if (p.x >= cr.x && p.x <= cr.x + cr.w && p.y >= cr.y && p.y <= cr.y + cr.h) {
       const tf = ui.tappedFish;
       ui.tappedFish = null;
@@ -3319,7 +3589,7 @@ function resetRuntime() {
   pendingDrop=null; knock=null; pointerAt=-Infinity; companionId=null;
   visit=null;
   breedScan = 0; pendingPredator = null; editing = null;
-  pellets = []; fxCoins = []; particles = []; floats = []; toasts = []; fishOrder = [];
+  pellets = []; fxCoins = []; particles = []; floats = []; toasts = []; toastLeaving = null; fishOrder = [];
   ui.modal = null; ui.menu = null; ui.shopMsg = null; ui.hover = null; ui.hoverFish = null; ui.hot = []; ui.hoverLock = null;
   ui.sellConfirm = null; ui.tappedFish = null; ui.tappedAt = -99; ui.hoverChest = false;
   turtle.active = false; turtle.timer = 14;
@@ -3468,6 +3738,7 @@ async function boot() {
   }
   isTest = Boolean(info.isTest);
   scenario = info.scenario || '';
+  desktopDev = isDesktop && !info.packaged;
   if (isDesktop) desktopOnTop = info.alwaysOnTop !== false;
   desktopPrefs = info.preferences || {};
   if (isDesktop) syncCanvasResolution(info.screen && info.screen.width);

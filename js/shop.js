@@ -329,7 +329,7 @@ function drawShop() {
     footer = ui.shopMsg.text;
     fcolor = ui.shopMsg.kind === 'error' ? '#ffad9f' : '#ffe08a';
   } else if (toasts.length) {
-    footer = toasts[toasts.length - 1].text;
+    footer = toasts[0].text;
     fcolor = '#ffe09a';
   } else if (ui.hover && ui.hover.startsWith('buy:')) {
     const def = SPECIES[ui.hover.slice(4)];

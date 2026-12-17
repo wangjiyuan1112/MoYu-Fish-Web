@@ -126,20 +126,20 @@ function daysTogether(born,now=Date.now()){
 function companions(){return [...state.fish,...state.reserve].filter(f=>!f.dead);}
 function renameCompanion(f,raw){
   const name=raw.trim().replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim();
-  if(!companions().includes(f) || !name || name.length>6)return false;
+  if(!companions().includes(f) || !name || name.length>NICK_MAX)return false;
   f.nickname=name;recordFish(state,f);markDirty();saveNow();return true;
 }
 function editNickname(f){
   const dlg=document.createElement('dialog');
   dlg.className='fish-name';
-  dlg.innerHTML='<form><label>给小鱼取名（最多 6 个字）<input maxlength="6" required autocomplete="off"></label><div><button type="button">取消</button><button type="submit">保存</button></div></form>';
+  dlg.innerHTML=`<form><label>给小鱼取名（最多 ${NICK_MAX} 个字）<input maxlength="${NICK_MAX}" required autocomplete="off"></label><div><button type="button">取消</button><button type="submit">保存</button></div></form>`;
   const input=dlg.querySelector('input');
   input.value=f.nickname;
   dlg.querySelector('form').onsubmit=e=>{
     e.preventDefault();
     if(!companions().includes(f)){dlg.close();return;}
     if(renameCompanion(f,input.value))dlg.close();
-    else {input.setCustomValidity('请输入 1 至 6 个字');input.reportValidity();}
+    else {input.setCustomValidity(`请输入 1 至 ${NICK_MAX} 个字`);input.reportValidity();}
   };
   input.oninput=()=>input.setCustomValidity('');
   dlg.querySelector('button').onclick=()=>dlg.close();

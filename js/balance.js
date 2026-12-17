@@ -6,6 +6,7 @@ const FOOD_PERIOD = 6.5;
 
 const DIGEST_SECONDS = 60;
 const FATAL_FULLNESS = 160;
+const NICK_MAX = 6; // 改名、读档、家谱共用的昵称字数上限
 const FEED_SECONDS = 6 * 3600;   // 6 小时
 const HUNGER_LAST_CALL = FEED_SECONDS - 300; // 剩约 5 分钟时最后提醒一次
 // 商店设备：自动喂食器（界面开着时每 30 分钟自动撒一次鱼食）

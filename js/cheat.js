@@ -1,8 +1,7 @@
 (() => {
   'use strict';
 
-  // 自动化验收脚本（AQUARIUM_TEST=1 且带有 scenario）时不挂载，防止干扰截图和点击坐标
-  if (typeof isTest !== 'undefined' && isTest && typeof scenario !== 'undefined' && scenario) return;
+  // 公开网页和正式桌面版默认不挂载。Electron 开发态，或地址显式带 ?cheat=1 时才启用。
 
   const BACKUP_KEY = 'moyu-cheat-backup-v1';
   const VISIT_BTNS = [
@@ -638,11 +637,19 @@
     });
   }
 
+  function cheatAllowed() {
+    try {
+      if (new URLSearchParams(location.search).get('cheat') === '1') return true;
+    } catch { /* 无地址栏时视为关闭 */ }
+    return typeof desktopDev !== 'undefined' && desktopDev === true;
+  }
+
   function initWhenReady() {
     if (typeof state === 'undefined' || !state || typeof encounters === 'undefined' || !document.body) {
       setTimeout(initWhenReady, 120);
       return;
     }
+    if ((typeof isTest !== 'undefined' && isTest) || !cheatAllowed()) return;
     mounted = true;
     buildUI();
     bindGlobalKeys();

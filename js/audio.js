@@ -16,6 +16,8 @@
     noiseBuf: null,
     enabled: true,
     started: false,
+    unlocked: false,
+    armed: false,
     timer: null,
     nextTime: 0,
     step: 0,
@@ -316,29 +318,44 @@
     A.timer = setInterval(scheduleMusic, 120);
   }
 
+  function desktopAudio() {
+    return Boolean(window.aquarium && window.aquarium.isDesktop);
+  }
+
+  /** 浏览器要等第一次指针或键盘手势后才创建 AudioContext，避免自动播放警告。 */
+  function armUnlock() {
+    if (A.unlocked || A.armed || A.ctx) return;
+    A.armed = true;
+    const once = () => {
+      window.removeEventListener('pointerdown', once, true);
+      window.removeEventListener('mousedown', once, true);
+      window.removeEventListener('keydown', once, true);
+      A.armed = false;
+      A.unlocked = true;
+      if (A.enabled) AQAudio.init();
+    };
+    window.addEventListener('pointerdown', once, true);
+    window.addEventListener('mousedown', once, true);
+    window.addEventListener('keydown', once, true);
+  }
+
   // ------------------------------------------------------------------
   // 对外接口
   // ------------------------------------------------------------------
   const AQAudio = {
-    /** 初始化并在允许时开始播放（Electron 下无需手势；浏览器需首次点击后恢复） */
+    /** 桌面版可直接出声；网页版推迟到首次点击或按键后再创建音频上下文。 */
     async init() {
+      if (!desktopAudio() && !A.unlocked) {
+        armUnlock();
+        return;
+      }
+      if (!A.enabled) return;
       if (!ensureCtx()) return;
       const ctx = A.ctx;
-      const kick = () => {
-        if (!A.enabled) return;
-        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-        startMusic();
-      };
-      kick();
-      if (ctx.state !== 'running') {
-        const onGesture = () => {
-          kick();
-          window.removeEventListener('pointerdown', onGesture, true);
-          window.removeEventListener('keydown', onGesture, true);
-        };
-        window.addEventListener('pointerdown', onGesture, true);
-        window.addEventListener('keydown', onGesture, true);
+      if (ctx.state === 'suspended') {
+        try { await ctx.resume(); } catch { /* 手势尚未被浏览器承认时保持静音 */ }
       }
+      if (A.enabled && ctx.state === 'running') startMusic();
     },
 
     async setEnabled(on) {
@@ -375,6 +392,7 @@
         ctx: Boolean(A.ctx),
         state: A.ctx ? A.ctx.state : 'none',
         enabled: A.enabled,
+        unlocked: A.unlocked || desktopAudio(),
         scheduler: Boolean(A.timer),
         ambient: Boolean(A.ambientGain),
       };
@@ -383,7 +401,9 @@
     /** 交互音效 */
     sfx(name) {
       if (!A.enabled || !A.ctx || A.ctx.state !== 'running') {
-        if (A.enabled && A.ctx && A.ctx.state === 'suspended') A.ctx.resume().catch(() => {});
+        if (A.enabled && A.ctx && A.ctx.state === 'suspended' && (A.unlocked || desktopAudio())) {
+          A.ctx.resume().catch(() => {});
+        }
         return;
       }
       switch (name) {

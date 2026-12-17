@@ -134,16 +134,22 @@ function drawOcean(front) {
 }
 
 function recordFish(s,f) {
-  const entry={uid:f.uid,species:f.species,nickname:f.nickname,quality:f.quality,
-    parents:f.parents.slice(),genes:{...f.genes}};
+  const entry={uid:f.uid,species:f.species,nickname:String(f.nickname??'').slice(0,NICK_MAX),quality:f.quality,
+    parents:(f.parents||[]).slice(),genes:{...f.genes}};
   const index=s.family.findIndex(o=>o.uid===f.uid);
   if(index<0) s.family.push(entry); else s.family[index]=entry;
-  if(f.species==='betta' && !s.strains.includes(f.genes.strain)) s.strains.push(f.genes.strain);
-  // 长期挂机时限制历史条目，优先保留在养、寄养和它们的双亲。
+  if(f.species==='betta' && f.genes && !s.strains.includes(f.genes.strain)) s.strains.push(f.genes.strain);
+  // 长期挂机时把家谱裁回上限。优先留下在养、寄养和它们的双亲；
+  // 若这些记录本身已经超过 600，仍从最旧的开始整批删到上限内。
   if(s.family.length>600) {
-    const keep=new Set([...s.fish,...s.reserve].flatMap(o=>[o.uid,...o.parents]));
-    const old=s.family.findIndex(o=>!keep.has(o.uid));
-    if(old>=0) s.family.splice(old,1);
+    const keep=new Set([...s.fish,...s.reserve].flatMap(o=>[o.uid,...(o.parents||[])]));
+    const budget=s.family.length;
+    let guard=0;
+    while(s.family.length>600 && guard++<budget) {
+      let old=s.family.findIndex(o=>!keep.has(o.uid));
+      if(old<0) old=0;
+      s.family.splice(old,1);
+    }
   }
 }
 function restoreBook(s,d) {
@@ -153,7 +159,7 @@ function restoreBook(s,d) {
   if(!Array.isArray(d.family)) return;
   for(const f of d.family.slice(-600)) {
     if(!f || typeof f.uid!=='string' || !Object.hasOwn(SPECIES,f.species))continue;
-    recordFish(s,{uid:f.uid,species:f.species,nickname:String(f.nickname||SPECIES[f.species].name).slice(0,10),
+    recordFish(s,{uid:f.uid,species:f.species,nickname:String(f.nickname||SPECIES[f.species].name).slice(0,NICK_MAX),
       quality:normalizeQuality(f.quality,f.species),genes:habitat.genes(f.genes),
       parents:Array.isArray(f.parents)?f.parents.filter(p=>typeof p==='string').slice(0,2):[]});
   }
@@ -161,14 +167,24 @@ function restoreBook(s,d) {
 let bookTab=0, familyIndex=0, childPage=0;
 function bookAction(action) {
   const n=state.family.length;
+  if(!Number.isFinite(familyIndex)) familyIndex=0;
   if(action==='open'){
     ui.modal='book';ui.tappedFish=null;ui.menu=null;bookTab=0;
-    familyIndex=Math.max(0,n-1);
-  } else if(action.startsWith('tab')) bookTab=Number(action.slice(3));
+    familyIndex=n?n-1:0;
+    acknowledgeBook(0);
+  } else if(action.startsWith('tab')) {
+    const tab=Number(action.slice(3));
+    bookTab=Number.isFinite(tab)?tab:0;
+    acknowledgeBook(bookTab);
+  }
   else if(action==='children'){childPage++;return;}
-  else if(action==='prev') familyIndex=(familyIndex+n-1)%n;
-  else if(action==='next') familyIndex=(familyIndex+1)%n;
-  else if(action.startsWith('fish')) familyIndex=Number(action.slice(4));
+  else if(n&&action==='prev') familyIndex=(familyIndex%n+n-1)%n;
+  else if(n&&action==='next') familyIndex=(familyIndex%n+1)%n;
+  else if(n&&action.startsWith('fish')) {
+    const i=Number(action.slice(4));
+    if(Number.isFinite(i)) familyIndex=((i%n)+n)%n;
+  }
+  else familyIndex=n?Math.min(familyIndex,n-1):0;
   childPage=0;
 }
 function drawBook() {
@@ -177,7 +193,13 @@ function drawBook() {
   const text=(s,x,y,color='#d5e9e8',size=12,align='left')=>txt(s,x,y,{color,size,align,shadow:false});
   const gold='#ffda88', mint='#8fe3cd';
   text('海洋图鉴',55,22,gold,16);
-  ['奇遇','斗鱼','家谱','陪伴'].forEach((label,i)=>drawTab('book:tab'+i,141+i*62,18,58,label,bookTab===i));
+  ['奇遇','斗鱼','家谱','陪伴'].forEach((label,i)=>{
+    drawTab('book:tab'+i,141+i*62,18,58,label,bookTab===i);
+    if(bookTabUnread(i)){
+      ctx.fillStyle='#ff5d6c';
+      ctx.beginPath();ctx.arc(141+i*62+52,16,2.5,0,Math.PI*2);ctx.fill();
+    }
+  });
   drawTab('modal:close',392,18,32,'×',false);
   function portrait(f,x,y,maxW,maxH){
     const sp=SP.FISH[f.species],scale=Math.min(maxW/sp.w,maxH/sp.h);
