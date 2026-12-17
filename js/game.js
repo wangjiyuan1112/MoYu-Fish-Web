@@ -174,6 +174,14 @@ function fullnessAt(sinceFed) {
   return clamp(100 * (1 - sinceFed / FEED_SECONDS), 0, 100);
 }
 
+// 每粒手动鱼食独立消化。寄养和关闭游戏期间与饥饿计时一起暂停。
+function digestMeals(f, dt) {
+  const meals = f.meals;
+  for (let i=0; i<meals.length; i++) meals[i] -= dt;
+  while (meals.length && meals[0] <= 0) meals.shift();
+  f.fullness = meals.length > 1 ? 100 + (meals.length-1)*20 : fullnessAt(f.sinceFed);
+}
+
 function normalizeQuality(q, species) {
   if (species === 'mermaid') return 'legendary';
   return QUALITIES[q] ? q : 'common';
@@ -203,6 +211,9 @@ function addFishTo(s, species, opt = {}) {
     xp: opt.xp ?? 0,
     level: 1,
     sinceFed,
+    meals: !dead && Array.isArray(opt.meals) ? opt.meals.filter(n=>Number.isFinite(n) && n>0 && n<=DIGEST_SECONDS)
+      .slice(0,3).sort((a,b)=>a-b) : [],
+    overfedDeath: dead && opt.overfedDeath === true,
     fullness: dead ? 0 : fullnessAt(sinceFed),
     dead,
     deadT: 0,
@@ -238,6 +249,7 @@ function addFishTo(s, species, opt = {}) {
     heartEv: null,      // 正在参与的心形巡游事件
   };
   f.level = levelFromXp(f.xp);
+  if (!dead) digestMeals(f,0);
   s.fish.push(f);
   return f;
 }
@@ -339,7 +351,7 @@ function loadState() {
           parents: rawF.parents, genes: rawF.genes, born: rawF.born,
           nickname: typeof rawF.nickname === 'string' && rawF.nickname ? rawF.nickname.slice(0, 10) : undefined,
           xp,
-          sinceFed: savedSince,
+          sinceFed: savedSince, meals: rawF.meals, overfedDeath: rawF.overfedDeath,
           dead: Boolean(rawF.dead),
           quality: rawF.quality,
           grow: rawF.grow != null ? clamp(Number(rawF.grow) || 0, 0, GROW_SECONDS) : GROW_SECONDS,
@@ -396,6 +408,7 @@ function savedFish(f) {
         uid: f.uid, genes: f.genes, parents: f.parents, born: f.born,
         species: f.species, nickname: f.nickname, quality: f.quality, xp: f.xp,
         fullness: Math.round(f.fullness * 10) / 10,
+        meals: f.meals.slice(), overfedDeath: f.overfedDeath,
         sinceFed: Math.round(f.sinceFed * 10) / 10, dead: Boolean(f.dead),
         grow: Math.round(f.grow * 10) / 10,
         breedCooldown: Math.round(f.breedCooldown * 10) / 10,
@@ -839,6 +852,7 @@ function autoFeedNow() {
   for (let i = 0; i < AUTO_FEED_PELLETS; i++) {
     const target = queue[i];
     spawnPelletAt(target ? target.x + rnd(-8,8) : 50 + i*68, dropY + rnd(0,8));
+    pellets.at(-1).automatic = true;
     if (target) pellets.at(-1).forFish = target;
   }
   spawnSparkles(dropX, dropY, 6, 12, { size: pick([5, 7]) });
@@ -889,6 +903,7 @@ function assignFeeders() {
     let best, score = Infinity;
     for (const f of state.fish) {
       if (f.dead || f.state !== 'wander' || f.coverTime > 0 || (reserved && p.forFish !== f)) continue;
+      if (p.automatic && f.meals.length) continue;
       const d = Math.hypot(f.x-p.x, f.y-p.y);
       if (!reserved && d > 300 && f.fullness >= 25) continue;
       const cost = d + f.fullness * 4 + (f.fullness >= 25 ? 350 : 0);
@@ -907,9 +922,16 @@ function eatPellet(f, p) {
   f.state = 'wander';
   f.retarget = 0;
   const before = f.fullness;
-  // 吃到一口就回满，并重新开始 6 小时断粮倒计时
+  if (!p.automatic && f.meals.length === 3) protectSave('过量投喂前');
+  if (!p.automatic) f.meals.push(DIGEST_SECONDS);
   f.sinceFed = 0;
-  f.fullness = 100;
+  digestMeals(f,0);
+  if (f.fullness >= FATAL_FULLNESS) {
+    state.totalFed++;
+    killFish(f,true);
+    saveNow();
+    return;
+  }
   f.warnedLast = false;
   f.xp += 1;
   f.happyTimer = 0.8;
@@ -932,14 +954,21 @@ function eatPellet(f, p) {
     spawnBubble(f.x, f.y - 14, { size: 8 });
     AUDIO.sfx('levelup');
   }
+  if (f.fullness > 100) {
+    const danger = f.meals.length === 3;
+    addToast(f.nickname + (danger ? ' 已达 140%，再吃一粒会撑死！' : ' 已达 120%，请暂停投喂'), 3.5);
+    AUDIO.sfx('deny');
+  }
   // 吃到鱼食很开心：绕着鼠标转一圈
   startJoy(f);
 }
 
-/** 超过 6 小时没吃到鱼食：小鱼饿死，肚皮朝上漂到水面附近，等玩家点击捞走 */
-function killFish(f) {
+/** 死鱼浮到水面等待捞起，保留旧存档的死因。 */
+function killFish(f, overfed = false) {
   if (f.dead) return;
   f.dead = true;
+  f.overfedDeath = overfed;
+  f.meals.length = 0;
   f.deadT = 0;
   f.sinceFed = FEED_SECONDS;
   f.fullness = 0;
@@ -959,8 +988,8 @@ function killFish(f) {
   f.driftSpeed = rnd(2.2, 4.6);
   f.driftDir = Math.random() < 0.5 ? 1 : -1;
   for (let i = 0; i < 3; i++) spawnBubble(f.x + rnd(-6, 6), f.y - 6, { size: 6, vy: -rnd(10, 18) });
-  addFloat(f.x, f.y - 26, '饿死了…', '#ff9d8c');
-  addToast(`${f.nickname}（${SPECIES[f.species].name}）超过 6 小时没吃东西，饿死了…点击它把死鱼捞走`, 3.4);
+  addFloat(f.x, f.y - 26, overfed ? '撑死了…' : '饿死了…', '#ff9d8c');
+  addToast(`${f.nickname}（${SPECIES[f.species].name}）${overfed ? "饱食度达到 160%，撑死了" : "饿死了"}，点击捞起`, 3.4);
   AUDIO.sfx('dead');
   markDirty();
 }
@@ -1922,6 +1951,12 @@ function drawFishAll() {
         w: Math.max(32, Math.ceil(measureText(label)) + 10), h: 20, priority: 5,
       });
     }
+    if (f.fullness > 100) {
+      const danger = f.fullness >= 140;
+      const text = (danger ? '危险 ' : '过饱 ') + Math.ceil(f.meals[0]) + 's';
+      requestLabel({kind:'mini',text,x:cxp,y:topY-17,w:Math.ceil(measureText(text))+8,h:17,
+        priority:9,bg:danger?'#942525':'#884510',border:'#391915',color:'#fff1cf'});
+    }
     // 捕食 / 逃命标签
     if (f.coverTime > 0) {
       requestLabel({ kind:'mini', text:'藏', x:cxp, y:topY-16,w:20,h:17,priority:6,bg:'#095041',border:'#082820',color:'#9effbd' });
@@ -2269,7 +2304,7 @@ function drawTouchInfoCard(f) {
   ctx.fillStyle = '#123246';
   ctx.fillRect(bx, by, bw, bh);
   const pct = clamp(f.fullness / 100, 0, 1);
-  ctx.fillStyle = pct > 0.6 ? '#7fe08a' : pct > 0.3 ? '#ffd15a' : '#ff7c6e';
+  ctx.fillStyle = f.fullness > 100 ? '#ff805b' : pct > 0.6 ? '#7fe08a' : pct > 0.3 ? '#ffd15a' : '#ff7c6e';
   ctx.fillRect(bx, by, Math.round(bw * pct), bh);
   ctx.fillStyle = 'rgba(255,255,255,0.3)';
   ctx.fillRect(bx, by, Math.round(bw * pct), 1);
@@ -2305,7 +2340,7 @@ function drawHoverCard() {
       const y = clamp(Math.round(f.y) + 28, 60, H - h - 6);
       panel(x, y, w, h, { fill: '#2b1418', border: '#12060a', cut: 2, shadow: true });
       txt(`${f.nickname} · ${SPECIES[f.species].name}`, x + 8, y + 5, { color: '#e8cbc6' });
-      txt('饿死了… 点击捞起', x + 8, y + 23, { color: '#ffb199' });
+      txt(f.overfedDeath ? '撑死了… 点击捞起' : '饿死了… 点击捞起', x + 8, y + 23, { color: '#ffb199' });
       return;
     }
     const def = SPECIES[f.species];
@@ -2336,7 +2371,7 @@ function drawHoverCard() {
       ctx.fillStyle = '#123246';
       ctx.fillRect(bx, by, bw, bh);
       const pct = clamp(f.fullness / 100, 0, 1);
-      ctx.fillStyle = pct > 0.6 ? '#7fe08a' : pct > 0.3 ? '#ffd15a' : '#ff7c6e';
+      ctx.fillStyle = f.fullness > 100 ? '#ff805b' : pct > 0.6 ? '#7fe08a' : pct > 0.3 ? '#ffd15a' : '#ff7c6e';
       ctx.fillRect(bx, by, Math.round(bw * pct), bh);
       ctx.fillStyle = 'rgba(255,255,255,0.3)';
       ctx.fillRect(bx, by, Math.round(bw * pct), 1);
@@ -2364,7 +2399,7 @@ function drawHoverCard() {
     ctx.fillStyle = '#123246';
     ctx.fillRect(bx, by, bw, bh);
     const pct = clamp(f.fullness / 100, 0, 1);
-    ctx.fillStyle = pct > 0.6 ? '#7fe08a' : pct > 0.3 ? '#ffd15a' : '#ff7c6e';
+    ctx.fillStyle = f.fullness > 100 ? '#ff805b' : pct > 0.6 ? '#7fe08a' : pct > 0.3 ? '#ffd15a' : '#ff7c6e';
     ctx.fillRect(bx, by, Math.round(bw * pct), bh);
     ctx.fillStyle = 'rgba(255,255,255,0.3)';
     ctx.fillRect(bx, by, Math.round(bw * pct), 1);
@@ -2388,7 +2423,7 @@ function drawHoverCard() {
 // ------------------------------------------------------------------
 const HELP_ITEMS = [
   '点水面撒鱼食；摸头能摸出金币，开心时鱼会绕鼠标转一圈。',
-  '断粮 6 小时会虚弱停产，投喂即可恢复。',
+  '断粮 6 小时虚弱，同鱼 60 秒吃 4 粒会撑死。',
   '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
   '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
   '掠食鱼会追猎吞小鱼，点它一下能吓停；河豚、水母、美人鱼不可吞。',
@@ -2397,7 +2432,7 @@ const HELP_ITEMS = [
 // 网页分享版：没有托盘 / 拖拽，换成浏览器里成立的说明
 const HELP_ITEMS_WEB = [
   '点水面撒鱼食；摸头能摸出金币，开心时鱼会绕鼠标转一圈。',
-  '断粮 6 小时会虚弱停产，投喂即可恢复。',
+  '断粮 6 小时虚弱，同鱼 60 秒吃 4 粒会撑死。',
   '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
   '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
   '掠食鱼会追猎吞小鱼，点它一下能吓停；河豚、水母、美人鱼不可吞。',

@@ -176,7 +176,7 @@ function updateFish(f, dt) {
 
   // 饥饿：距上次吃到鱼食越久饱食度越低，6 小时（21600 秒）耗尽后虚弱
   f.sinceFed = Math.min(FEED_SECONDS + 1, f.sinceFed + dt);
-  f.fullness = fullnessAt(f.sinceFed);
+  digestMeals(f,dt);
   const weak = f.sinceFed >= FEED_SECONDS;
   if (!f.warnedLast && f.sinceFed >= HUNGER_LAST_CALL) {
     f.warnedLast = true;
@@ -466,6 +466,7 @@ function updateFish(f, dt) {
     const d2 = dist2(f.x, f.y + 2, p.x, p.y - 2);
     if (d2 <= 15 * 15) {
       eatPellet(f, p);
+      if (f.dead) return;
     }
   }
 
