@@ -1,5 +1,5 @@
 'use strict';
-// 六个色系直接采样原画。尾柄之后的鳍条按深度摆动，首帧保持原画姿态。
+// 六个色系直接采样原画。脊柱、鱼身和鳍膜共用三维坐标。
 (() => {
   const {FISH,newCanvas,clamp}=window.AQSprites;
   const count=96, width=200, height=125;
@@ -29,72 +29,159 @@
     return pixels;
   }
 
-  // 逆向采样网格。鳃盖前固定；脊柱侧摆产生透视缩短，鳍条向外逐渐滞后。
-  // 在网格交点计算位移，再逐行插值。三倍采样保留鳍缘细丝。
-  const scale=3, w=width*scale, h=height*scale;
-  const surface=newCanvas(w,h), pen=surface.getContext('2d');
-  const buffer=pen.createImageData(w,h);
-  const pixels=new Uint32Array(buffer.data.buffer);
-  const step=12;
-  function offset(x,y,phase){
-    const u=clamp((.8-x)/.75,0,1),v=y-.5;
-    const fin=clamp((Math.abs(v)-.08)*3,0,1)*clamp(5*u,0,1);
-    const lag=4.8*u+v*2.4+fin;
-    const wave=Math.sin(phase-lag)+Math.sin(lag);
-    const yaw=.38*u*Math.sin(phase);
-    return [200*u*(1-Math.cos(yaw))+(u*3+fin*4)*wave,(u*5+fin*2)*wave];
+  // 用原画坐标定义脊柱和椭圆截面，单位为贴图像素：[横坐标，背线，腹线，半厚度]。
+  // 两侧共用一张皮肤。背鳍和臀鳍从截面两端延伸，尾柄往后逐渐过渡为尾扇。
+  const sections=[
+    [0,181,181,0],[245,181,181,0],[300,171,192,6],[330,161,196,11],
+    [375,146,203,18],[410,136,210,23],[445,132,211,26],[476,136,204,25],
+    [500,145,195,21],[516,155,185,15],[531,164,176,6],[540,168,169,0],[580,168,169,0]
+  ];
+  const {sin,cos,PI}=Math;
+  const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  const columns=[];
+  for(let i=1;i<sections.length;i++){
+    const a=sections[i-1],b=sections[i];
+    const n=Math.ceil((b[0]-a[0])/(a[0]<300?12:8));
+    for(let j=0;j<n;j++)columns.push(a.map((v,k)=>v+(b[k]-v)*j/n));
   }
-  function row(y,phase){
-    const line=new Float32Array(2*(w/step+1));
-    for(let x=0;x<=w;x+=step){
-      const [dx,dy]=offset(x/w,y/h,phase);
-      const i=2*x/step;
-      line[i]=580*x/w-dx;
-      line[i+1]=362*y/h-dy;
+  columns.push(sections.at(-1));
+  const pivotIndex=columns.findIndex(c=>c[0]>=300);
+
+  // 逐段积分侧摆角，保持脊柱弧长。转身时头先朝镜头旋转，尾扇最后扫过。
+  function backbone(phase,turn){
+    let x=0,z=0;
+    const center=columns.map(([u],i)=>{
+      const tail=clamp((458-u)/400,0,1);
+      const delay=.34*clamp((470-u)/400,0,1);
+      const angle=PI*smooth((turn-delay)/.66);
+      const swing=(.045+.93*smooth(tail))*sin(phase-tail*5.5);
+      const theta=angle+swing*cos(angle);
+      const dx=cos(theta),dz=sin(theta);
+      const length=i?u-columns[i-1][0]:0;
+      x+=length*dx; z+=length*dz;
+      return {x,z,dx,dz,tail,angle};
+    });
+    const pivot=center[pivotIndex];
+    const shift=pivot.x,depth=pivot.z;
+    for(const p of center){p.x-=shift;p.z-=depth;}
+    return center;
+  }
+
+  // 共享二倍采样缓冲和深度缓冲，只在生成新帧时光栅化。转向时近侧鳃盖遮住远侧和尾巴。
+  const w=width*2,h=height*2;
+  const surface=newCanvas(w,h),pen=surface.getContext('2d');
+  const buffer=pen.createImageData(w,h),pixels=new Uint32Array(buffer.data.buffer);
+  const depth=new Float32Array(w*h);
+  function vertex(x,y,z,u,v,light){
+    const focus=1/(1-z/1700);
+    return {x:w*.5+x*focus*w/580,y:h*.5+(y-181)*focus*h/362,z,u,v,light};
+  }
+  function triangle(a,b,c,source){
+    const x1=b.x-a.x,x2=c.x-a.x,y1=b.y-a.y,y2=c.y-a.y;
+    const det=x1*y2-x2*y1;
+    if(Math.abs(det)<.001)return;
+    const left=Math.max(0,Math.ceil(Math.min(a.x,b.x,c.x)-.5));
+    const right=Math.min(w-1,Math.floor(Math.max(a.x,b.x,c.x)-.5));
+    const top=Math.max(0,Math.ceil(Math.min(a.y,b.y,c.y)-.5));
+    const bottom=Math.min(h-1,Math.floor(Math.max(a.y,b.y,c.y)-.5));
+    const ds=y2/det,dt=-y1/det;
+    for(let y=top;y<=bottom;y++){
+      let s=(left+.5-a.x)*ds-(y+.5-a.y)*x2/det;
+      let t=(left+.5-a.x)*dt+(y+.5-a.y)*x1/det;
+      let i=y*w+left;
+      for(let x=left;x<=right;x++,s+=ds,t+=dt,i++){
+        if(s<-.00001 || t<-.00001 || s+t>1.00001)continue;
+        const r=1-s-t,z=r*a.z+s*b.z+t*c.z;
+        if(z<=depth[i])continue;
+        const u=(r*a.u+s*b.u+t*c.u)|0,v=(r*a.v+s*b.v+t*c.v)|0;
+        const color=source[v*580+u],alpha=color>>>24;
+        if(alpha<8)continue;
+        depth[i]=z;
+        const light=r*a.light+s*b.light+t*c.light;
+        pixels[i]=(alpha<<24) | (Math.min(255,light*((color>>16)&255))<<16) |
+          (Math.min(255,light*((color>>8)&255))<<8) | Math.min(255,light*(color&255));
+      }
     }
-    return line;
   }
-  function portrait(ctx,phase,strain){
+  function strip(a,b,source){
+    if(!a)return;
+    for(let j=1;j<a.length;j++){
+      triangle(a[j-1],b[j-1],b[j],source);
+      triangle(a[j-1],b[j],a[j],source);
+    }
+  }
+  function mesh(source,phase,turn,galaxy){
+    const spine=backbone(phase,turn);
+    let near,far,upper,lower;
+    const fold=sin(turn*PI);
+    for(let i=0;i<columns.length;i++){
+      const [u,top,bottom,radius]=columns[i];
+      const {x,z,dx,dz,tail,angle}=spine[i];
+      const bend=(3+19*tail)*sin(phase-5*tail)*smooth((510-u)/260);
+      const mid=(top+bottom)/2;
+      // 胸鳍从鳃后向外划水，然后收回体侧。鳃盖的开合小于胸鳍根部的转动。
+      const stroke=phase*2-(468-u)*.024;
+      function skin(side){
+        const line=[];
+        for(let j=0;j<=10;j++){
+          const angle=PI*j/10;
+          const v=mid-(bottom-top)*.5*cos(angle);
+          const wing=smooth((u-393)/35)*smooth((474-u)/18)*smooth((v-174)/20)*smooth((211-v)/10);
+          const lift=wing*(.5+.5*cos(stroke));
+          const thick=side*(radius*sin(angle)+lift*15);
+          const sweep=lift*13;
+          line.push(vertex(x+dx*sweep-dz*thick,v+bend+wing*8*sin(stroke),
+            z+dx*thick+dz*sweep,u,v,1+wing*.12*sin(stroke)+.05*sin(angle)*sin(phase+tail*8)));
+        }
+        return line;
+      }
+      // 鳍根、鳍尖和相邻鳍条的水阻不同。外缘收放、沿鳍脉传递的波和横向褶皱分开计算。
+      function fin(sign){
+        const line=[],base=sign<0?top:bottom;
+        for(let j=0;j<=13;j++){
+          const t=j/13,v=base+((sign<0?0:362)-base)*t;
+          const free=smooth((493-u)/185)*t;
+          const lag=tail*5.8+t*1.85+sign*.74;
+          const flow=sin(phase-lag),ripple=sin(2*phase-1.7*lag+sign*.6);
+          const wave=free*(20*flow+9*ripple);
+          const gather=.12+.10*cos(phase-lag+.9)+.24*fold;
+          const rippleY=free*(9*flow+6*ripple);
+          const y=v+bend-(v-base)*free*gather+rippleY;
+          const pleat=free*(cos(angle)*(31*flow+12*sin(phase*2+u*.03+v*.046))
+            +sin(angle)*(47*sign*flow+25*ripple));
+          const sheen=galaxy ? .18*sin(phase*2+v*.14+u*.06) : 0;
+          line.push(vertex(x+wave*dx-pleat*dz,y,z+wave*dz+pleat*dx,
+            u,v,1+free*(.14*cos(phase-lag)+.07*ripple+sheen)-.16*fold*tail));
+        }
+        return line;
+      }
+      const a=skin(1),b=skin(-1),dorsal=fin(-1),anal=fin(1);
+      strip(near,a,source);strip(far,b,source);
+      strip(upper,dorsal,source);strip(lower,anal,source);
+      near=a;far=b;upper=dorsal;lower=anal;
+    }
+  }
+  function portrait(ctx,phase,strain,turn=0){
     const source=texture(strain);
     if(!source){
       ctx.drawImage(images[strain],0,0,width,height);
       return;
     }
-    let a=row(0,phase);
-    for(let top=0;top<h;top+=step){
-      const b=row(top+step,phase);
-      for(let y=top;y<Math.min(top+step,h);y++){
-        const t=(y-top)/step;
-        let sx=a[0]+t*(b[0]-a[0]), sy=a[1]+t*(b[1]-a[1]);
-        let dest=y*w;
-        for(let j=2;j<a.length;j+=2){
-          const ex=a[j]+t*(b[j]-a[j]), ey=a[j+1]+t*(b[j+1]-a[j+1]);
-          const dx=(ex-sx)/step,dy=(ey-sy)/step;
-          for(let k=0;k<step;k++,sx+=dx,sy+=dy){
-            pixels[dest++]=sx<0 || sx>=580 ? 0 : source[Math.floor(sy)*580+Math.floor(sx)];
-          }
-        }
-      }
-      a=b;
-    }
+    pixels.fill(0);
+    depth.fill(-Infinity);
+    mesh(source,phase,turn,strain==='星河');
     pen.putImageData(buffer,0,0);
     ctx.imageSmoothingQuality='high';
     ctx.drawImage(surface,0,0,width,height);
-    if(strain==='星河'){
-      // 让原画里的星点闪烁，位置随同一套鳍条坐标移动。
-      ctx.save();
-      ctx.globalCompositeOperation='source-atop';
-      ctx.fillStyle='#fff';
-      for(const [x,y] of [[154,131],[218,181],[118,242],[221,228],[259,123],[268,252]]){
-        const [dx,dy]=offset(x/580,y/362,phase);
-        ctx.globalAlpha=.55*Math.sin(phase)**2*(.5+.5*Math.cos(phase*3+x));
-        ctx.beginPath();
-        ctx.arc((x+dx)*width/580,(y+dy)*height/362,1,0,2*Math.PI);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
   }
+  // 掉头由每条鱼自己的速度触发。此画布只供当前绘制使用，不写进常规 96 帧缓存。
+  const turning=newCanvas(width,height);
+  fish.turnFrame=(stroke,turn,strain)=>{
+    const ctx=turning.getContext('2d');
+    ctx.clearRect(0,0,width,height);
+    portrait(ctx,stroke*2*PI,files[strain]?strain:'绯红',turn);
+    return turning;
+  };
   // 按需生成，未打开商店、未饲养斗鱼时不占帧缓存。
   const cache = new Map();
   let used = 0;

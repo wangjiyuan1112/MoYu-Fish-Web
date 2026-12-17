@@ -22,6 +22,7 @@ let storageNotice = '';
 let breedScan = 0;
 let editing = null;
 let lowPower = false;
+let shopOpened=0;
 let lastInput = 0;
 let desktopHidden = false;
 let pendingImport = null;
@@ -320,6 +321,7 @@ function loadState() {
     s.nests = Array.isArray(d.nests) ? d.nests.slice(0, 6) : [];
     s.chestWait = Number.isFinite(d.chestWait) ? clamp(d.chestWait, 0, CHEST_INTERVAL) : CHEST_FIRST_DELAY;
     lowPower = Boolean(d.lowPower);
+    s.qualityFx=sanitizeInt(d.qualityFx,0,2,2);
     s.coins = sanitizeInt(d.coins, 0, 9999999, 15);
     s.foodMax = 12;
     s.food = sanitizeInt(d.food, 0, s.foodMax, 8);
@@ -396,7 +398,7 @@ function loadState() {
 function snapshot() {
   return {
       ocean:state.ocean, family:state.family, strains:state.strains, seen:state.seen,
-      v: 2, lowPower, layouts: state.layouts, layoutIndex: state.layoutIndex,
+      v: 2, lowPower, qualityFx:state.qualityFx??2, layouts: state.layouts, layoutIndex: state.layoutIndex,
       chestWait: chest.active ? CHEST_FIRST_DELAY : chest.timer,
       nests: breedings.filter(b => state.fish.includes(b.a) && state.fish.includes(b.b) && !b.a.dead && !b.b.dead)
         .map(b => ({ a: b.a.uid, b: b.b.uid, age: b.age, mermaid: b.mermaid, x: b.x, y: b.y })),
@@ -2061,14 +2063,14 @@ function drawBreedingFx() {
 // 金色光晕和星尘只属于渲染层，鱼离缸后轨迹随对象一起释放。
 let aura;
 const goldTrails = new WeakMap();
-function drawLegend(ctx,f,x,y,w,h) {
+function drawLegend(ctx,f,x,y,w,h,intensity) {
   const phase = t*1.65 + f.phase;
   const pulse = .5 + .5*Math.sin(phase);
   const rx = Math.max(7,w*.59), ry = Math.max(5,h*.63);
   const size = clamp((rx+ry)/29,.56,1.12);
   ctx.save();
   ctx.translate(x,y);
-  ctx.globalAlpha = (1-.24*light.night) * (.8+.2*pulse);
+  ctx.globalAlpha = intensity*(1-.24*light.night) * (.8+.2*pulse);
   ctx.save();
   const r=1.68+.14*pulse;
   if (!aura) {
@@ -2092,7 +2094,7 @@ function drawLegend(ctx,f,x,y,w,h) {
     while(trail.length && t-trail[0].born>=1.05) trail.shift();
     const last=trail[trail.length-1];
     const speed=Math.hypot(f.vx,f.vy);
-    if(speed>3 && (!last || t-last.born>clamp(2.2/speed,.075,.24))){
+    if(speed>3 && (!last || t-last.born>clamp(2.2/speed,.075,.24)/intensity)){
       const tail=-fishNose(f)*w*.4;
       trail.push({x:x+tail*Math.cos(f.pitch||0),y:y+tail*Math.sin(f.pitch||0),
         born:t,angle:t*13+f.phase});
@@ -2108,7 +2110,7 @@ function drawLegend(ctx,f,x,y,w,h) {
 
   // 断开的光弧与四芒星绕鱼身缓慢旋转，留出上方的等级皇冠。
   ctx.rotate(-.17);
-  for(let j=0;j<(lowPower?2:4);j++){
+  for(let j=0;j<(lowPower || intensity<.8?2:4);j++){
     const a=phase*.68+j*Math.PI/2;
     const r=1+.08*Math.sin(phase*2+j);
     const sx=rx*r*Math.cos(a), sy=ry*r*Math.sin(a);
@@ -2266,6 +2268,9 @@ function drawFedFish(ctx, frame, f, w, h, puffed) {
 
 function drawFishAll() {
   fishOrder = state.fish.slice().sort(waterDepth.order);
+  const count=fishOrder.filter(f=>!f.dead && f.quality!=='common').length;
+  const intensity=[0,.48,1][state.qualityFx??2]*Math.min(1,Math.sqrt(3/Math.max(1,count)));
+  const emitters=fishOrder.filter(f=>!f.dead && ['lantern','jelly','mermaid'].includes(f.species));
   const hunted = new Set();
   for (const o of state.fish) {
     if (!o.dead && o.state === 'hunt' && o.huntTarget) hunted.add(o.huntTarget);
@@ -2274,7 +2279,9 @@ function drawFishAll() {
     const sp = SP.FISH[f.species];
     const idx = f.dead ? 0 : Math.floor((f.stroke||0)*sp.frames.length);
     const puffed = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
-    const frame = habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
+    const turn=!f.dead && f.bettaTurn;
+    const frame = turn ? habitat.markings(sp.turnFrame(f.stroke,turn.progress,f.genes.strain),
+      f.genes,f.genes.strain!=='绯红') : habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
     const g = fishDrawScale(f);
     const sw = puffed ? 32 : sp.w;
     const sh = puffed ? 32 : sp.h;
@@ -2301,14 +2308,28 @@ function drawFishAll() {
     const topY = cyp - Math.ceil(dh / 2);
     depthView.paint(f, ctx => {
       drawFishGlow(ctx,f,cxp,cyp);
-      if (f.quality === 'legendary') {
+      if(intensity && f.quality==='epic' && !f.coverTime){
+        const radius=Math.max(dw,dh)*.9;
+        const violet=ctx.createRadialGradient(cxp,cyp,0,cxp,cyp,radius);
+        violet.addColorStop(0,'#c497ffbb');violet.addColorStop(1,'#9052ff00');
+        ctx.save();ctx.globalAlpha=intensity;ctx.fillStyle=violet;
+        ctx.fillRect(cxp-radius,cyp-radius,2*radius,2*radius);
+        for(let i=0;i<Math.ceil(intensity*(lowPower?1:3));i++){
+          const age=(t*.46+f.phase+i/3)%1;
+          ctx.globalAlpha=intensity*Math.sin(age*Math.PI);
+          ctx.fillStyle='#edcaff';ctx.beginPath();
+          ctx.arc(cxp+dw*.56*Math.sin(f.phase+i*4+age),cyp+dh*(.45-age*1.25),1.1,0,Math.PI*2);ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (intensity && f.quality === 'legendary') {
         if (f.coverTime > 0) goldTrails.delete(f);
-        else drawLegend(ctx,f,cxp,cyp,dw*Math.max(.55,f.yaw??1),dh);
+        else drawLegend(ctx,f,cxp,cyp,dw*Math.max(.55,f.yaw??1),dh,intensity);
       }
       ctx.save();
       ctx.globalAlpha = f.coverTime > 0 ? .38 : 1 + Math.min(0, f.depth) * .09;
       if (f.genes.color === '星辉') { ctx.shadowColor = '#51ffed'; ctx.shadowBlur = 9; }
-      const image = depthView.frame(frame, f, light.night, t);
+      const image = depthView.frame(frame, f, light.night, t,intensity,emitters);
       if (f.depth > .01) {
         ctx.filter = 'saturate(' + (1+.19*f.depth) + ') contrast(' + (1+.08*f.depth) + ') brightness(' + (1+.055*f.depth) + ')';
       }
@@ -2323,15 +2344,7 @@ function drawFishAll() {
       ctx.restore();
       drawFriend(ctx,f,cxp,cyp,dw,dh);
       if (f.level >= 5 && isGrown(f)) drawCrown(ctx,cxp, topY - 5);
-      if (f.quality === 'epic') {
-        ctx.save();
-        ctx.globalAlpha = 0.55 + 0.35 * Math.abs(Math.sin(t * 2.2 + f.phase));
-        ctx.fillStyle = '#c89cff';
-        ctx.fillRect(cxp + Math.floor(dw / 2) - 4, topY + 2, 3, 3);
-        ctx.fillStyle = '#f0e0ff';
-        ctx.fillRect(cxp + Math.floor(dw / 2) - 4, topY + 2, 1, 1);
-        ctx.restore();
-      }
+
     });
     if (!isGrown(f)) {
       offerStatus(f, 50, () => {
@@ -2553,6 +2566,19 @@ function drawScene() {
     ctx.restore();
   }
   scoopTargets.length = 0;
+  for(const f of state.fish){
+    const floor=WORLD.sandTop(f.x);
+    const proximity=clamp(1-(floor-f.y)/74,0,1);
+    if(f.dead || !proximity)continue;
+    const width=SP.FISH[f.species].w*fishDrawScale(f)*Math.max(.45,f.yaw??1);
+    ctx.save();
+    ctx.translate(f.x+9*(1-proximity),floor+6+Math.sin(f.phase+t)*1.3);
+    ctx.scale(width,2+3*proximity);
+    const shade=ctx.createRadialGradient(0,0,0,0,0,1);
+    shade.addColorStop(0,'#082e43');shade.addColorStop(1,'#082e4300');
+    ctx.fillStyle=shade;ctx.globalAlpha=.38*proximity;
+    ctx.fillRect(-1,-1,2,2);ctx.restore();
+  }
   depthView.scenery(t,light.night,!!editing);
   drawTurtle();
   drawChest();
@@ -2592,7 +2618,7 @@ function drawHUD() {
   ctx.save();
   craft.trim(ctx,tankStyle().id,!visit);
   const ink={color:'#402c20',shadow:false};
-  const d=14+2.5*ui.coinPulse;
+  const d=14+ui.coinPulse*(2+3*Math.cos((1-ui.coinPulse)*12));
   drawCoin(wallet.x-d/2,wallet.y-d/2,d);
   txt(fmtNum(state.coins),107,8,ink);
   ctx.drawImage(craft.food,156,6,17,14);
@@ -3026,6 +3052,7 @@ function drawPreferences() {
   }
   label('设置与存档',52,42,'#ffe6a6');
   button('close','关闭',374,36,54);
+  if(!pendingImport) button('quality','品质特效 · '+['关','轻柔','标准'][state.qualityFx??2],231,36,130);
   if (pendingImport) {
     label('确认用这份存档替换当前进度？',68,91,'#ffe6a6');
     label(pendingImport.fish.length+' 条鱼    '+pendingImport.coins+' 金币',68,116);
@@ -3068,6 +3095,7 @@ function drawPreferences() {
 }
 async function preferenceAction(id) {
   if (id==='close') return closeModal();
+  if(id==='quality'){state.qualityFx=((state.qualityFx??2)+1)%3;saveNow();return;}
   if (id==='power') { lowPower=!lowPower; saveNow(); }
   if (id==='cycle' && backupList.length) selectedBackup=(selectedBackup+1)%backupList.length;
   if (id==='restore') pendingImport=backupList[selectedBackup];
@@ -3208,7 +3236,24 @@ function drawUI() {
   if (ui.modal === 'prefs') {
     drawPreferences();
   } else if (ui.modal === 'shop') {
+    const ease=1-Math.pow(1-clamp((t-shopOpened)/.19,0,1),3);
+    const firstHot=ui.hot.length;
+    ctx.save();
+    ctx.globalAlpha=.4+.6*ease;
+    ctx.translate(240,135);
+    ctx.scale(.92+.08*ease,.88+.12*ease);
+    ctx.translate(-240,-135);
     drawShop();
+    ctx.restore();
+    if(ease<1){
+      for(const hit of ui.hot.slice(firstHot)){
+        if(hit.id==='modal:backdrop')continue;
+        const sx=.92+.08*ease,sy=.88+.12*ease;
+        hit.x=240+(hit.x-240)*sx;
+        hit.y=135+(hit.y-135)*sy;
+        hit.w*=sx;hit.h*=sy;
+      }
+    }
   } else if (ui.modal === 'help') {
     drawHelp();
   } else {
@@ -3220,13 +3265,14 @@ function drawUI() {
   }
 
   // 商店使用页脚显示通知，避免遮挡商品和页签。
-  if (ui.modal && ui.modal !== 'shop' && (toasts.length || toastLeaving)) drawActiveToast(32);
+  if (ui.modal && ui.modal !== 'shop' && (toasts.length || toastLeaving)) drawActiveToast(ui.modal==='prefs' ? 6 : 32);
 }
 
 // ==================================================================
 // 交互动作
 // ==================================================================
 function openShop(tab) {
+  shopOpened=t; portraitHover=null;
   management='sell'; previewKey=null; previewMode=false;
   ui.modal = 'shop';
   ui.shopTab = tab || 'fish';

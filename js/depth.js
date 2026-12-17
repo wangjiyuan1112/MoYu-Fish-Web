@@ -101,10 +101,10 @@ const waterDepth = (() => {
     }
 
     // 同一分辨率只用一张临时画布。不缩放原图，避免远景的透明鳍缘二次采样。
-    function frame(source, f, night, time) {
+    function frame(source, f, night, time, effects=1, emitters=[]) {
       const beam = world.sunlightAt(f.x,f.y,time)*(1-night);
       const depth = viewDepth(f);
-      if (f.dead || (beam < .02 && depth >= -.01)) return source;
+      if (f.dead) return source;
       const {width:w,height:h} = source;
       const key = w + 'x' + h;
       if (!tints.has(key)) tints.set(key,window.AQSprites.newCanvas(w,h).getContext('2d'));
@@ -119,6 +119,10 @@ const waterDepth = (() => {
       haze.addColorStop(1,'rgba(13,'+Math.round(97-44*night)+','+Math.round(165-51*night)+',.38)');
       pen.fillStyle = haze;
       pen.fillRect(0,0,w,h);
+      // 只给精灵中已有的像素着色，保留透明鳍缘。
+      pen.globalAlpha=.15*(1-night)*(1-beam)+.18*night;
+      pen.fillStyle='#052747';
+      pen.fillRect(0,0,w,h);
       if (beam > .02) {
         const rim = pen.createLinearGradient(0,0,w*.11,h);
         rim.addColorStop(0,'#ffeda4');
@@ -128,6 +132,47 @@ const waterDepth = (() => {
         pen.globalAlpha = beam*.72;
         pen.fillStyle = rim;
         pen.fillRect(0,0,w,h);
+      }
+      if(beam>.04){
+        pen.lineWidth=h*.027;
+        pen.strokeStyle='#fff7cd';
+        pen.globalAlpha=beam*.42;
+        const shift=(time*.24+f.x*.014+f.y*.009)%1;
+        for(let i=-1;i<3;i++){
+          const y=h*(i+shift)*.39;
+          pen.beginPath();
+          pen.moveTo(0,y);
+          pen.bezierCurveTo(w*.38,y-h*.36,w*.59,y+h*.25,w,y-h*.13);
+          pen.stroke();
+        }
+      }
+      if(night>.01){
+        const moon=pen.createLinearGradient(0,0,0,h*.52);
+        moon.addColorStop(0,'#cbfaff');
+        moon.addColorStop(1,'#86cbff00');
+        pen.globalAlpha=night*.65;
+        pen.fillStyle=moon;
+        pen.fillRect(0,0,w,h);
+        for(const other of emitters){
+          const dx=other.x-f.x,dy=other.y-f.y;
+          const strength=1-Math.hypot(dx,dy)/85;
+          if(other===f || strength<=0)continue;
+          const glow=pen.createRadialGradient(w*(.5+Math.sign(f.facing)*dx/100),h*(.5+dy/75),0,
+            w*(.5+Math.sign(f.facing)*dx/100),h*(.5+dy/75),w*.84);
+          glow.addColorStop(0,'#94ffff');glow.addColorStop(1,'#62ceff00');
+          pen.globalAlpha=night*strength*.48;
+          pen.fillStyle=glow;pen.fillRect(0,0,w,h);
+        }
+      }
+      if(f.quality==='rare' && effects){
+        const progress=(time*.21+f.phase)%1;
+        if(progress<.24){
+          const x=w*progress/.24;
+          const sheen=pen.createLinearGradient(x-w*.16,0,x+w*.16,h*.18);
+          sheen.addColorStop(0,'#71caff00');sheen.addColorStop(.5,'#dcfaff');sheen.addColorStop(1,'#71caff00');
+          pen.globalAlpha=effects*.77*Math.sin(progress/.24*Math.PI);
+          pen.fillStyle=sheen;pen.fillRect(0,0,w,h);
+        }
       }
       pen.restore();
       return pen.canvas;

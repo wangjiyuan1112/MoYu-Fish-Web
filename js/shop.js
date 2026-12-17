@@ -247,6 +247,28 @@ function drawPreview(key) {
   drawTab('takeHome',310,176,76,'购买',true);
 }
 
+let portraitHover=null, portraitSince=0;
+function drawShopPortrait(){
+  const id=ui.hover;
+  if(id!==portraitHover){portraitHover=id;portraitSince=t;}
+  if(ui.touchUi || ui.shopTab!=='fish' || previewKey || pendingPredator ||
+    !/^(buy|preview):/.test(id) || t-portraitSince<.32)return;
+  const card=ui.hot.find(r=>r.id===id);
+  if(!card)return;
+  const key=id.split(':')[1],sp=SP.FISH[key],def=SPECIES[key];
+  const x=card.x<240?card.x+card.w+5:card.x-153;
+  const y=clamp(card.y-33,72,132);
+  const ease=clamp((t-portraitSince-.32)/.15,0,1);
+  ctx.save();ctx.globalAlpha=ease;
+  panel(x,y,148,102,{fill:'#0a3143',border:'#dfbd79',cut:4,shadow:true});
+  const scale=Math.min(130/sp.w,74/sp.h)*(.88+ease*.12);
+  const w=sp.w*scale,h=sp.h*scale;
+  cardGlow(x+74,y+42,36,true);
+  ctx.drawImage(sp.frames[Math.floor(t*def.rate*.147*sp.frames.length)%sp.frames.length],
+    x+74-w/2,y+42-h/2,w,h);
+  txt(def.name,x+74,y+81,{size:14,align:'center',color:'#ffe3a3'});
+  ctx.restore();
+}
 function drawShop() {
   ctx.fillStyle = 'rgba(3,14,28,0.58)';
   ctx.fillRect(0, 0, W, H);
@@ -391,6 +413,7 @@ function drawShop() {
   const footerWidth=w-26;
   txt(footer,x+w/2,y+225,{align:'center',color:fcolor,size:Math.min(12,12*footerWidth/Math.max(1,measureText(footer)))});
   // 出售确认框：选中卡片后才弹出，避免误点直接卖掉
+  drawShopPortrait();
   if (previewKey) drawPreview(previewKey);
   if (ui.sellConfirm) drawSellConfirm();
   if (pendingPredator) {

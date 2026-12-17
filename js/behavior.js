@@ -144,6 +144,8 @@ function poseSlice(f, along) {
 }
 
 function bodyScaleX(f) {
+  // 斗鱼转向已经在三维网格中完成，投影期间保持起始方向。
+  if (f && !f.dead && f.bettaTurn) return f.bettaTurn.from < 0 ? -1 : 1;
   if (!(f.turn > 0 && f.turn < 1)) return f.facing < 0 ? -1 : 1;
   return poseSlice(f, fishUpright(f.species) ? .5 : .42).scale;
 }
@@ -191,12 +193,42 @@ function applyTurnVisuals(f, upright) {
   f.arcY = clampArcY(f, crest * bank * (upright ? 2.1 : 4.4));
 }
 
+function updateBettaPose(f,dt,effort,vertical) {
+  // 清除通用 2D 折线转身显示字段，避免叠加 5 段切片与 2D 明暗。
+  f.turn = 0; f.bulk = 1; f.shade = 0; f.arcY = 0; f.arcDepth = 0;
+  // 先等反向速度稳定，再做完整的转弯。转弯进度只用于显示，不写进存档。
+  const reversing=f.vx*f.facing < -2.8;
+  f.faceHold=reversing ? (f.faceHold||0)+dt : 0;
+  if (!f.bettaTurn && f.faceHold>.055) {
+    f.bettaTurn={from:f.facing,progress:0,duration:.72-.14*effort};
+  }
+  const turn=f.bettaTurn;
+  if(turn){
+    turn.progress=Math.min(1,turn.progress+dt/turn.duration);
+    f.faceHold=0;
+    f.facing=turn.progress<.4 ? turn.from : -turn.from;
+    f.yaw=1-.57*Math.sin(Math.PI*turn.progress)**2;
+    if(turn.progress===1)f.bettaTurn=null;
+  }else f.yaw=1;
+  // 滑行需要有余波，速度变化先作用到鳍根，避免突然停摆。
+  f.bettaDrive ??= effort;
+  f.bettaDrive+=(effort-f.bettaDrive)*(1-Math.exp(-dt*5));
+  const rate=.34*(1-.28*f.belly)+.46*f.bettaDrive+(turn ? .16 : 0);
+  f.stroke=((f.stroke??0)+dt*rate)%1;
+  const tilt=vertical*.27*f.facing+.026*Math.sin(2*Math.PI*f.stroke+.5);
+  f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
+}
+
 function updatePose(f,dt) {
   if (f.dead) {
-    f.turn = 0; f.yaw = 1; f.bulk = 1; f.shade = 0; f.arcY = 0; f.arcDepth = 0;
+    f.turn = 0; f.yaw = 1; f.bulk = 1; f.shade = 0; f.arcY = 0; f.arcDepth = 0; f.bettaTurn = null;
     return;
   }
   const def=SPECIES[f.species];
+  if (f.species === 'betta') {
+    const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
+    return updateBettaPose(f,dt,effort,clamp(f.vy/def.speed,-1,1));
+  }
   const upright=fishUpright(f.species);
   const face=f.facing < 0 ? -1 : 1;
   const reversing=f.vx*face < -Math.max(2.8,def.speed*.14);

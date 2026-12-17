@@ -68,6 +68,24 @@ window.AQHabitat = (() => {
     // 斗鱼用对应色系绘制完整鳍膜、鳞片和眼睛，遗传花纹仍叠在原画上。
     if (variant) frame.drawStrain(p,g.strain);
     else p.drawImage(frame, 0, 0);
+    markings(c,g,variant);
+    variants.set(key, c);
+    recent.set(c,{variants,key});
+    pixels+=c.width*c.height;
+    while (pixels>8*1024*1024) {
+      const old=recent.keys().next().value;
+      const entry=recent.get(old);
+      entry.variants.delete(entry.key);
+      recent.delete(old);
+      pixels-=old.width*old.height;
+    }
+    return c;
+  }
+  // 掉头帧每次重绘，不能按画布引用缓存。
+  function markings(c,g,variant){
+    if(!colors[g.color] && g.pattern==='素色')return c;
+    const p=c.getContext('2d');
+    p.save();
     p.globalCompositeOperation = 'source-atop';
     if (colors[g.color]) {
       p.fillStyle = colors[g.color];
@@ -87,16 +105,7 @@ window.AQHabitat = (() => {
         p.fillStyle = '#fff7af'; p.fillRect(x, y, 2, 2);
       }
     }
-    variants.set(key, c);
-    recent.set(c,{variants,key});
-    pixels+=c.width*c.height;
-    while (pixels>8*1024*1024) {
-      const old=recent.keys().next().value;
-      const entry=recent.get(old);
-      entry.variants.delete(entry.key);
-      recent.delete(old);
-      pixels-=old.width*old.height;
-    }
+    p.restore();
     return c;
   }
 
@@ -158,5 +167,5 @@ window.AQHabitat = (() => {
       },
     };
   }
-  return { strains, lineage, genes, inherit, describe, paint, clearPaint, cachedPixels:()=>pixels, school, shrimp };
+  return { strains, lineage, genes, inherit, describe, paint, markings, clearPaint, cachedPixels:()=>pixels, school, shrimp };
 })();

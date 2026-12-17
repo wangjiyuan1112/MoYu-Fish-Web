@@ -110,6 +110,16 @@ window.AQCraft=(()=>{
     box(c,0,0,480,27,5,material);
     box(c,0,249,480,21,4,material);
     if(isWood){
+      for(const side of [0,1]){
+        c.save();c.translate(side?480:0,26);if(side)c.scale(-1,1);
+        for(let i=0;i<46;i++){
+          const u=1+(i*17%37)*.2,v=(i*79)%209;
+          c.beginPath();c.moveTo(u,v);
+          c.quadraticCurveTo(u+Math.sin(i)*2,v+5,u+.4,v+6+i%17);
+          c.strokeStyle=i%3?'#471f1640':'#ffdc945e';c.lineWidth=.35+(i%4)*.12;c.stroke();
+        }
+        c.restore();
+      }
       for(let i=0;i<140;i++){
         const u=9+(i*139)%460, v=254+((i*71)%120)/10;
         c.fillStyle=i%3?'#42110835':'#ffce8050';
