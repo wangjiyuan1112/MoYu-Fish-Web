@@ -52,7 +52,7 @@ window.AQLayout = (() => {
       return { x, y, distance:Math.hypot(f.x-x, f.y-y), radius:23*r.scale };
     }
     // 按海草的绘制顺序拆分静态层。布局编辑期间直接画，避免拖动时不断重建缓存。
-    let cachedState, cachedLayout, mask = -1;
+    let cachedState, cachedLayout, mask = -1, cachedW = 0;
     const layers = new Map();
     function invalidate() { layers.clear(); }
     function paintPiece(p,r,t) {
@@ -72,8 +72,8 @@ window.AQLayout = (() => {
       let next=0;
       for(let i=0;i<ids.length;i++) if(current.decor[ids[i]]) next |= 1<<i;
       if(!next) return;
-      if(editing || cachedState!==current || cachedLayout!==pos || mask!==next) {
-        invalidate();cachedState=current;cachedLayout=pos;mask=next;
+      if(editing || cachedState!==current || cachedLayout!==pos || mask!==next || cachedW!==ctx.canvas.width) {
+        invalidate();cachedState=current;cachedLayout=pos;mask=next;cachedW=ctx.canvas.width;
       }
       if(!layers.has(front)){
         const stack=[];

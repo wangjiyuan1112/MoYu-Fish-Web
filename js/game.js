@@ -11,10 +11,11 @@ const canvas = document.getElementById('tank');
 const ctx = canvas.getContext('2d');
 const W = 480;
 const H = 270;
-// 两倍内部分辨率，保留 480×270 逻辑坐标。
-canvas.width = W * 2;
-canvas.height = H * 2;
-ctx.setTransform(2,0,0,2,0,0);
+// 两倍内部分辨率，保留 480×270 逻辑坐标（桌面放大时可升至 2.5× / 3×）。
+let canvasScale = 2;
+canvas.width = W * canvasScale;
+canvas.height = H * canvasScale;
+ctx.setTransform(canvasScale,0,0,canvasScale,0,0);
 const SAVE_KEY = 'moyu-aquarium-save-v1';
 let storageBlocked = false;
 let storageNotice = '';
@@ -26,6 +27,8 @@ let desktopHidden = false;
 let pendingImport = null;
 let selectedBackup = 0;
 let desktopPrefs = {};
+let activeResize = null;
+let finishResize = null;
 let scoopTargets = [];
 let pendingPredator = null;
 let lastAutoFeed = new Set();
@@ -2580,7 +2583,7 @@ function drawHelp() {
   const tips = [
     ...wrapText('布置海草能让小鱼藏身，清洁虾会吃残饵。菜单可自由造景。', maxW),
     ...wrapText(
-      isDesktop ? '设置与存档里可缩放、调透明度、设置老板键和备份。' : '设置与存档可导入导出。切到后台会暂停养鱼。',
+      isDesktop ? '拖边角可自由缩放；设置里可调透明度、老板键和备份。' : '设置与存档可导入导出。切到后台会暂停养鱼。',
       maxW
     ),
   ];
@@ -2639,11 +2642,18 @@ function drawPreferences() {
     return;
   }
   if (isDesktop) {
+    const isLit = (field, v) => field === 'scale'
+      ? Math.abs((desktopPrefs.scale || 1) - v) < 0.015
+      : desktopPrefs[field] === v;
     const row = (name,field,values,y) => {
       label(name,52,y+5);
-      values.forEach((v,i)=>button(field+'='+v,field==='boss'?v:Math.round(v*100)+'%',132+i*60,y,57,desktopPrefs[field]===v));
+      values.forEach((v,i)=>button(field+'='+v,field==='boss'?v:Math.round(v*100)+'%',132+i*60,y,57,isLit(field,v)));
     };
     row('窗口大小','scale',[0.5,0.75,1,1.5,2],65);
+    const curScale = desktopPrefs.scale || 1;
+    if (![0.5,0.75,1,1.5,2].some(v => Math.abs(curScale - v) < 0.015)) {
+      txt(Math.round(curScale*100)+'%',128,71,{align:'right',size:10,color:'#ffe6a6',shadow:false});
+    }
     row('不透明度','opacity',[0.3,0.5,0.7,0.85,1],92);
     row('老板键','boss',['关闭','H','Q','F8'],119);
     label('Ctrl+Alt',374,124,'#91d5d6');
@@ -2662,7 +2672,7 @@ function drawPreferences() {
     button('cycle',(selectedBackup+1)+'/'+backupList.length+' '+(current.event || '')+' '+(current.event?stamp.slice(0,-3):stamp)+' ›',132,183,186);
     button('restore','恢复这份',324,183,104);
   } else label('普通与重要事件备份各保留三份',132,189);
-  label(storageNotice || (isDesktop?'老板键为 Ctrl + Alt + 所选键，按一次隐藏，再按恢复。':'游戏隐藏时暂停计时，点击备份时间可轮换。'),52,223,'#94d9c2');
+  label(storageNotice || (isDesktop?'拖四边或四角可自由缩放；老板键 Ctrl+Alt+所选键隐藏/恢复。':'游戏隐藏时暂停计时，点击备份时间可轮换。'),52,223,'#94d9c2');
 }
 async function preferenceAction(id) {
   if (id==='close') return closeModal();
@@ -3175,6 +3185,101 @@ function onContextMenu(e) {
   e.preventDefault();
 }
 
+function setResizeBadge(text) {
+  const badge = document.getElementById('resize-badge');
+  if (badge) badge.textContent = text || '';
+}
+
+function syncCanvasResolution(knownWidth) {
+  if (!isDesktop) return;
+  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+  const winW = knownWidth || (typeof window !== 'undefined' && window.innerWidth) || W;
+  const target = clamp(Math.round(((winW * dpr) / W) * 2) / 2, 2, 3);
+  if (target === canvasScale) return;
+  canvasScale = target;
+  canvas.width = Math.round(W * target);
+  canvas.height = Math.round(H * target);
+  ctx.setTransform(target, 0, 0, target, 0, 0);
+  if (state && !sheetMode) {
+    drawScene();
+    drawUI();
+  }
+}
+
+function bindResizeHandles() {
+  const box = document.getElementById('resize-handles');
+  if (!box) return;
+  const handles = box.querySelectorAll('.resize-handle');
+  finishResize = (cancel = false) => {
+    if (!activeResize) return;
+    const cur = activeResize;
+    activeResize = null;
+    if (cur.raf) cancelAnimationFrame(cur.raf);
+    try {
+      if (cur.el.hasPointerCapture && cur.el.hasPointerCapture(cur.pointerId)) {
+        cur.el.releasePointerCapture(cur.pointerId);
+      }
+    } catch { /* ignore */ }
+    document.body.classList.remove('resizing');
+    setResizeBadge('');
+    api.resizeEnd(Boolean(cancel)).then((info) => {
+      if (info && typeof info.scale === 'number') desktopPrefs.scale = info.scale;
+      syncCanvasResolution(info && info.width);
+    }).catch(() => {});
+  };
+
+  for (const el of handles) {
+    const edge = el.dataset.edge;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      lastInput = performance.now();
+      if (activeResize) finishResize(false);
+      if (e.pointerId != null && el.setPointerCapture) {
+        try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+      activeResize = { el, pointerId: e.pointerId, edge, raf: 0 };
+      document.body.classList.add('resizing');
+      const initW = Math.round(window.innerWidth || W * (desktopPrefs.scale || 1));
+      const initH = Math.round(window.innerHeight || H * (desktopPrefs.scale || 1));
+      setResizeBadge(`${initW} × ${initH} · ${Math.round((desktopPrefs.scale || 1) * 100)}%`);
+      api.resizeStart(edge);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!activeResize || e.pointerId !== activeResize.pointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      lastInput = performance.now();
+      if (!activeResize.raf) {
+        activeResize.raf = requestAnimationFrame(() => {
+          if (!activeResize) return;
+          activeResize.raf = 0;
+          api.resizeMove();
+        });
+      }
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      el.addEventListener(type, (e) => {
+        if (activeResize && (e.pointerId == null || e.pointerId === activeResize.pointerId)) {
+          finishResize(false);
+        }
+      });
+    }
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+  }
+  for (const type of ['pointerup', 'pointercancel']) {
+    window.addEventListener(type, (e) => {
+      if (activeResize && (e.pointerId == null || e.pointerId === activeResize.pointerId)) {
+        finishResize(false);
+      }
+    });
+  }
+}
+
 function bindEvents() {
   // 触屏 / 窄屏浏览器（手机网页版）按「点一下看信息、再点一下摸头」的方式交互
   try {
@@ -3185,8 +3290,11 @@ function bindEvents() {
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('contextmenu', onContextMenu);
+  if (isDesktop && api && api.resizeStart) bindResizeHandles();
+  if (isDesktop) window.addEventListener('resize', () => { if (!activeResize) syncCanvasResolution(); });
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (activeResize && finishResize) { finishResize(true); return; }
     if (editing) { finishLayout(false); return; }
     if (previewKey) { previewKey=null; return; }
     if (pendingPredator) { pendingPredator=null; return; }
@@ -3194,7 +3302,7 @@ function bindEvents() {
     else if (ui.modal === 'shop' && ui.sellConfirm) performAction('sell-no');
     else if (ui.modal) closeModal();
   });
-  window.addEventListener('blur', () => { /* 不中断游戏，桌面常驻 */ });
+  window.addEventListener('blur', () => { if (finishResize) finishResize(false); /* 不中断游戏，桌面常驻 */ });
   window.addEventListener('beforeunload', () => { if (editing) editing.cancel(); saveNow(); });
   document.addEventListener('visibilitychange', visibilityChanged);
   if (api?.onVisibility) api.onVisibility(hidden=>{desktopHidden=hidden;visibilityChanged();});
@@ -3361,6 +3469,7 @@ async function boot() {
   scenario = info.scenario || '';
   if (isDesktop) desktopOnTop = info.alwaysOnTop !== false;
   desktopPrefs = info.preferences || {};
+  if (isDesktop) syncCanvasResolution(info.screen && info.screen.width);
   // 浏览器预览参数
   const q = new URLSearchParams(location.search);
   if (q.get('fresh') === '1' && (isTest || ['localhost','127.0.0.1'].includes(location.hostname))) {
@@ -3409,6 +3518,18 @@ async function boot() {
     if (api.onAlwaysOnTopChanged) {
       api.onAlwaysOnTopChanged((enabled) => {
         desktopOnTop = Boolean(enabled);
+      });
+    }
+    if (api.onScaleChanged) {
+      api.onScaleChanged((info) => {
+        if (!info) return;
+        if (typeof info.scale === 'number') desktopPrefs.scale = info.scale;
+        if (info.resizing) {
+          setResizeBadge(`${info.width} × ${info.height} · ${Math.round(info.scale * 100)}%`);
+        } else {
+          setResizeBadge('');
+          syncCanvasResolution(info.width);
+        }
       });
     }
   }

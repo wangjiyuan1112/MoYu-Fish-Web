@@ -1,0 +1,446 @@
+/* 临时作弊器样式：遵循严格 CSP（无内联样式），测完可直接删除本文件 */
+#cheat-root {
+  color-scheme: dark;
+  accent-color: #e9c885;
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#cheat-root .cheat-hidden {
+  display: none !important;
+}
+
+.cheat-dock {
+  position: fixed;
+  left: 10px;
+  bottom: 8px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 20px);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.cheat-mini-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: rgba(11, 20, 31, 0.88);
+  border: 1px solid rgba(127, 191, 160, 0.55);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  color: #e9f3f8;
+}
+
+.cheat-mini-label {
+  max-width: 116px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #9fe8cf;
+  font-weight: 700;
+}
+
+.cheat-btn-toggle,
+.cheat-mini-btn {
+  appearance: none;
+  border: 1px solid rgba(233, 200, 133, 0.52);
+  background: rgba(12, 22, 34, 0.78);
+  color: #ffe29e;
+  border-radius: 999px;
+  height: 22px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.14s, border-color 0.14s, background 0.14s;
+}
+
+.cheat-btn-toggle:hover,
+.cheat-mini-btn:hover {
+  opacity: 1;
+  border-color: #ffd76a;
+  background: rgba(24, 38, 56, 0.96);
+}
+
+.cheat-mini-btn {
+  height: 18px;
+  line-height: 16px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  opacity: 0.92;
+  border-color: rgba(143, 194, 239, 0.45);
+  color: #cde8ff;
+}
+
+.cheat-mini-btn.danger {
+  border-color: rgba(226, 114, 106, 0.55);
+  color: #ffb2ac;
+}
+
+.cheat-panel {
+  position: fixed;
+  inset: 8px;
+  max-width: 464px;
+  max-height: calc(100vh - 16px);
+  margin: auto;
+  z-index: 60;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  display: flex;
+  flex-direction: column;
+  background: rgba(12, 20, 30, 0.94);
+  border: 1px solid rgba(233, 200, 133, 0.58);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.68);
+  color: #edf1f7;
+  font-size: 11px;
+  line-height: 1.35;
+  overflow: hidden;
+  backdrop-filter: blur(4px);
+}
+
+.cheat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: #162130;
+  border-bottom: 1px solid #2a394e;
+  flex-shrink: 0;
+}
+
+.cheat-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e9c885;
+  white-space: nowrap;
+}
+
+.cheat-summary {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 10.5px;
+  color: #a9bacd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cheat-close {
+  appearance: none;
+  border: 1px solid #3c4f69;
+  background: #1d2a3b;
+  color: #f3e4bd;
+  border-radius: 6px;
+  width: 20px;
+  height: 20px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 17px;
+  text-align: center;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cheat-close:hover {
+  border-color: #e9c885;
+  background: #27374d;
+}
+
+.cheat-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px 8px;
+  background: #121a26;
+  border-bottom: 1px solid #263447;
+  flex-shrink: 0;
+}
+
+.cheat-tab {
+  appearance: none;
+  border: 1px solid #2c3b50;
+  background: #182231;
+  color: #a7b8cb;
+  border-radius: 6px;
+  height: 21px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.cheat-tab.active {
+  background: #24384c;
+  border-color: #e9c885;
+  color: #ffe39e;
+}
+
+.cheat-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-color: #3a4c66 #101620;
+  scrollbar-width: thin;
+}
+
+@supports not (scrollbar-color: auto) {
+  .cheat-body {
+    scrollbar-width: auto;
+  }
+  .cheat-body::-webkit-scrollbar {
+    width: 6px;
+  }
+  .cheat-body::-webkit-scrollbar-track {
+    background: #101620;
+  }
+  .cheat-body::-webkit-scrollbar-thumb {
+    background: #3a4c66;
+    border-radius: 999px;
+  }
+}
+
+.cheat-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cheat-progress-box {
+  background: #0f1620;
+  border: 1px solid #283649;
+  border-radius: 7px;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cheat-prog-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.cheat-prog-name {
+  color: #ffe29e;
+  font-weight: 700;
+}
+
+.cheat-prog-meta {
+  color: #9cb0c4;
+  font-size: 10.5px;
+}
+
+progress.cheat-prog {
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: 999px;
+  background: #0a0f16;
+  overflow: hidden;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+progress.cheat-prog::-webkit-progress-bar {
+  background: #0a0f16;
+  border-radius: 999px;
+}
+
+progress.cheat-prog::-webkit-progress-value {
+  background: linear-gradient(90deg, #7fbfe8, #e9c885);
+  border-radius: 999px;
+}
+
+.cheat-visit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cheat-btn {
+  appearance: none;
+  border: 1px solid #32435b;
+  background: #1a2535;
+  color: #edf1f7;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.cheat-btn:hover {
+  border-color: #e9c885;
+  background: #223045;
+}
+
+.cheat-btn.gold {
+  border-color: rgba(233, 200, 133, 0.55);
+  color: #ffe29e;
+}
+
+.cheat-btn.blue {
+  border-color: rgba(143, 194, 239, 0.48);
+  color: #a6d5fb;
+}
+
+.cheat-btn.green {
+  border-color: rgba(127, 191, 160, 0.5);
+  color: #96e0bf;
+}
+
+.cheat-btn.red {
+  border-color: rgba(226, 114, 106, 0.5);
+  color: #ffaaa4;
+}
+
+.cheat-visit-btn {
+  justify-content: space-between;
+  padding: 4px 7px;
+  text-align: left;
+}
+
+.cheat-visit-btn.wide {
+  grid-column: 1 / -1;
+}
+
+.cheat-visit-btn.active {
+  border-color: #7fbfa0;
+  background: rgba(40, 101, 98, 0.55);
+}
+
+.cheat-cnt {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #0f1620;
+  border: 1px solid #2e3e54;
+  color: #e9c885;
+  flex-shrink: 0;
+}
+
+.cheat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cheat-row .cheat-btn {
+  flex: 1 1 auto;
+}
+
+.cheat-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: #b4c4d6;
+}
+
+.cheat-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.cheat-range-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0f1620;
+  border: 1px solid #283649;
+  border-radius: 7px;
+  padding: 5px 7px;
+  font-size: 11px;
+}
+
+.cheat-range-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.cheat-range-val {
+  min-width: 72px;
+  text-align: right;
+  color: #e9c885;
+  font-weight: 700;
+}
+
+.cheat-form-row {
+  display: grid;
+  grid-template-columns: 1fr 74px;
+  gap: 4px;
+}
+
+.cheat-form-row.three {
+  grid-template-columns: 1fr 70px 70px;
+}
+
+.cheat-select {
+  background: #0f1620;
+  color: #edf1f7;
+  border: 1px solid #32435b;
+  border-radius: 6px;
+  padding: 3px 5px;
+  font: inherit;
+  font-size: 11px;
+  height: 24px;
+}
+
+.cheat-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: #101722;
+  border-top: 1px solid #263447;
+  font-size: 10.5px;
+  color: #93a4b8;
+  flex-shrink: 0;
+}
+
+.cheat-status {
+  color: #93deba;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cheat-status.err {
+  color: #ff9c95;
+}
+
+.cheat-hotkey {
+  flex-shrink: 0;
+  color: #8295ab;
+}
