@@ -82,6 +82,7 @@ let depthView = waterDepth.create(ctx, WORLD, layout);
 let t = 0;
 let sessionT = 0;
 let lastTs = 0;
+const DAY_ONLY = true;
 let hourOverride = null;
 let light = WORLD.lightingAt(12);
 let saveDirty = false;
@@ -1660,6 +1661,7 @@ function updateAmbient(dt) {
 // 主更新
 // ------------------------------------------------------------------
 function currentHour() {
+  if (DAY_ONLY && !isTest) return 14;
   if (hourOverride != null) return hourOverride;
   const d = new Date();
   return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
@@ -2924,12 +2926,12 @@ const HELP_SHARED = [
 ];
 const HELP_ITEMS = [
   ...HELP_SHARED,
-  '商店有 16 种鱼、12 件造景和喂食器。夜间有蓝眼泪与宝箱。',
+  '商店有 16 种鱼、12 件造景和喂食器。白天模式暂停蓝眼泪与宝箱。',
 ];
 // 网页分享版：没有托盘 / 拖拽，换成浏览器里成立的说明
 const HELP_ITEMS_WEB = [
   ...HELP_SHARED,
-  '商店可买鱼、造景和鱼缸。夜间有蓝眼泪。点「⋯」开菜单。',
+  '商店可买鱼、造景和鱼缸。白天模式暂停蓝眼泪。点「⋯」开菜单。',
 ];
 function helpItems() { return isDesktop ? HELP_ITEMS : HELP_ITEMS_WEB; }
 

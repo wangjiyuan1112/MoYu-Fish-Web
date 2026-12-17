@@ -195,7 +195,7 @@
     head.append(summaryEl, closeBtn);
 
     const tabs = el('div', 'cheat-tabs');
-    for (const [id, label] of [['visit', '奇遇事件'], ['env', '昼夜 / 场景'], ['fish', '资源 / 鱼 / 存档']]) {
+    for (const [id, label] of [['visit', '奇遇事件'], ['env', DAY_ONLY ? '场景' : '昼夜 / 场景'], ['fish', '资源 / 鱼 / 存档']]) {
       const tb = el('button', `cheat-tab${id === 'visit' ? ' active' : ''}`, label);
       tb.type = 'button';
       tb.addEventListener('click', () => switchTab(id));
@@ -219,6 +219,7 @@
 
     const vGrid = el('div', 'cheat-visit-grid');
     for (const [id, label, wide] of VISIT_BTNS) {
+      if (DAY_ONLY && id === 5) continue;
       const vb = el('button', `cheat-btn cheat-visit-btn${wide ? ' wide' : ''}`);
       vb.type = 'button';
       vb.dataset.cheatVisit = String(id);
@@ -242,7 +243,8 @@
     autoNightEl.checked = true;
     const lblNight = el('label');
     lblNight.append(autoNightEl, document.createTextNode('蓝眼泪/宝箱自动切22点'));
-    checks.append(lblCollapse, lblNight);
+    checks.append(lblCollapse);
+    if (!DAY_ONLY) checks.append(lblNight);
 
     const vRow1 = el('div', 'cheat-row');
     vRow1.append(
@@ -293,7 +295,7 @@
         state.food = Math.min(4, state.foodMax);
         return `鱼食已压到 ${state.food}`;
       })),
-      makeBtn('夜光宝箱', 'gold', () => {
+      ... (DAY_ONLY ? [] : [makeBtn('夜光宝箱', 'gold', () => {
         if (autoNightEl.checked) {
           hourOverride = 22;
           light = WORLD.lightingAt(22);
@@ -301,7 +303,7 @@
         window.__aq.spawnNightChest();
         setStatus('已召唤夜光宝箱');
         if (autoCollapseEl.checked) setOpen(false);
-      }),
+      })]),
       makeBtn('海龟爷爷', '', () => {
         window.__aq.spawnTurtle();
         setStatus('已召唤海龟爷爷');
@@ -368,7 +370,8 @@
       }),
       lowPowerBtnEl,
     );
-    paneEnv.append(eRow1, rangeRow, eRow2);
+    if (!DAY_ONLY) paneEnv.append(eRow1, rangeRow);
+    paneEnv.append(eRow2);
     panes.env = paneEnv;
 
     // -------- Tab 3: 资源 / 鱼 / 繁殖 / 存档 --------
