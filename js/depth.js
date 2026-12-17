@@ -100,6 +100,17 @@ const waterDepth = (() => {
       return (useFront && inFront(f) < .3 && at(front)) || (useBack && behind(f) > .7 && at(back));
     }
 
+    // 单位为精灵宽高，使用有收锋的平笔形状。所有鱼帧共用这一组轮廓。
+    let sunFlecks;
+    function flecks() {
+      return sunFlecks ??= new Path2D(
+        'M-.23 .038 L-.14 -.009 L-.077 -.016 L-.114 .012 Z ' +
+        'M-.091 .019 L-.038 -.008 L.11 -.043 L.067 -.012 L.014 -.004 L.027 .003 Z ' +
+        'M.087 .003 L.147 -.024 L.201 -.021 L.154 -.003 Z ' +
+        'M-.021 .066 L.045 .034 L.088 .033 L.052 .052 Z'
+      );
+    }
+
     // 同一分辨率只用一张临时画布。不缩放原图，避免远景的透明鳍缘二次采样。
     function frame(source, f, night, time, effects=1, emitters=[]) {
       const beam = world.sunlightAt(f.x,f.y,time)*(1-night);
@@ -133,18 +144,27 @@ const waterDepth = (() => {
         pen.fillStyle = rim;
         pen.fillRect(0,0,w,h);
       }
-      if(beam>.04){
-        pen.lineWidth=h*.027;
-        pen.strokeStyle='#fff7cd';
-        pen.globalAlpha=beam*.42;
-        const shift=(time*.24+f.x*.014+f.y*.009)%1;
-        for(let i=-1;i<3;i++){
-          const y=h*(i+shift)*.39;
-          pen.beginPath();
-          pen.moveTo(0,y);
-          pen.bezierCurveTo(w*.38,y-h*.36,w*.59,y+h*.25,w,y-h*.13);
-          pen.stroke();
-        }
+      // 水面折光落在背部，断开的亮面随波面舒展，避免亮线横穿眼睛和鱼腹。
+      if (beam > .04) {
+        const strength = (beam-.04) * (1+.58*Math.min(0,depth));
+        const phase = time*.93 + f.x*.036 - f.y*.022;
+        const drift = Math.sin(phase);
+        const swell = Math.cos(phase*.73 + f.y*.035);
+        pen.save();
+        pen.translate(w*(.48+.074*drift), h*(.337+.044*swell));
+        pen.scale(w*(.92+.14*swell),h);
+        pen.scale(1,.5);
+        const wash = pen.createRadialGradient(0,0,0,0,0,.33);
+        wash.addColorStop(0,'#fff2b9');
+        wash.addColorStop(1,'#8effef00');
+        pen.fillStyle = wash;
+        pen.globalAlpha = strength*.23;
+        pen.fillRect(-.33,-.33,.66,.66);
+        pen.scale(1,2);
+        pen.fillStyle = '#fff6c8';
+        pen.globalAlpha = strength*(.28+.09*drift);
+        pen.fill(flecks());
+        pen.restore();
       }
       if(night>.01){
         const moon=pen.createLinearGradient(0,0,0,h*.52);
