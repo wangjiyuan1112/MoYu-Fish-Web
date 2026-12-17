@@ -112,7 +112,7 @@ function finishBreeding(ev) {
   const mx = clamp(ev.x + rnd(-8, 8), TANK_VIEW.x + 42, TANK_VIEW.x + TANK_VIEW.w - 42);
   const my = clamp(ev.y + rnd(-4, 4), 82, 178);
   const child = addFishTo(state, childSpecies, {
-    genes: window.AQHabitat.inherit(a.genes, bp.genes), parents: [a.uid, bp.uid],
+    genes: window.AQHabitat.inherit(a.genes, bp.genes, childSpecies), parents: [a.uid, bp.uid],
     x: mx, y: my, quality, grow: 0,
     coinTimer: rnd(6, 10), petCooldown: rnd(6, 12), breedCooldown: 0,
   });
@@ -135,7 +135,7 @@ function finishBreeding(ev) {
     AUDIO.sfx('legend');
   } else {
     spawnSparkles(mx, my - 4, 12, 22, { size: 9 });
-    const qn = QUALITIES[child.quality].name;
+    const qn = QUALITIES[child.quality].name + (species==='betta' ? '·'+child.genes.strain : '');
     addFloat(child.x, child.y - 24, `宝宝诞生! ${qn}`, QUALITIES[child.quality].color);
     addToast(`${a.nickname} 和 ${bp.nickname} 的宝宝「${child.nickname}」（${qn}·${def.name}）孵化了，1 分钟后长大～`, 3.2);
     if (child.quality === 'epic' || child.quality === 'legendary') AUDIO.sfx('levelup');

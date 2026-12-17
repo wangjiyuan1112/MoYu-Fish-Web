@@ -484,7 +484,7 @@ function buyFish(species, confirmed = false) {
   const f = addFishTo(state, species, {
     x: rnd(110, 370), y: rnd(Math.max(def.yMin, 96), Math.min(def.yMax, 168)),
     coinTimer:rnd(7,12),petCooldown:rnd(8,16),xp:0,quality,
-    genes: habitat.genes({temper:pick(['活泼','胆小','亲人','温和'])}),
+    genes: habitat.genes({...(species==='betta' ? habitat.lineage() : {}),temper:pick(['活泼','胆小','亲人','温和'])}),
   });
   ui.coinPulse = 0;
   markDirty();
@@ -495,7 +495,7 @@ function buyFish(species, confirmed = false) {
   spawnSparkles(f.x, f.y - 6, quality === 'legendary' || quality === 'epic' ? 12 : 7, quality === 'legendary' || quality === 'epic' ? 26 : 20, { size: 9 });
   spawnHeart(f.x, f.y - 22, { size: 12 });
   const q = QUALITIES[quality];
-  notify(`欢迎 ${f.nickname}（${q.name}·${def.name}）入住小缸！`, 'ok');
+  notify(`欢迎 ${f.nickname}（${q.name}·${species==="betta"?f.genes.strain:""}${def.name}）入住小缸！`, 'ok');
   if (quality === 'legendary') AUDIO.sfx('legend');
   else if (quality === 'epic') AUDIO.sfx('levelup');
 }

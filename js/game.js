@@ -256,6 +256,7 @@ function addFishTo(s, species, opt = {}) {
   f.level = levelFromXp(f.xp);
   if (!dead) digestMeals(f,0);
   s.fish.push(f);
+  recordFish(s,f);
   return f;
 }
 
@@ -272,6 +273,7 @@ function newGameState() {
     food: 8,
     foodMax: 12,
     foodRegen: 0,
+    ocean:oceanLog(), family:[], strains:[],
     fish: [], reserve: [], pausedSpecies: [],
     decor: emptyDecor(),       // 当前摆放在缸里的装饰（额外 +2% 吐币加成）
     decorOwned: emptyDecor(),  // 已购买的装饰（收起来后仍保留拥有权，可免费再摆上）
@@ -304,6 +306,7 @@ function loadState() {
     if (recovered) storageNotice = '已从最近的有效备份恢复鱼缸';
     const s = newGameState();
     s.fish = [];
+    restoreBook(s,d);
     s.layoutIndex = sanitizeInt(d.layoutIndex, 0, 2, 0);
     s.layouts = window.AQLayout.sanitize(d.layouts);
     s.nests = Array.isArray(d.nests) ? d.nests.slice(0, 6) : [];
@@ -383,6 +386,7 @@ function loadState() {
 
 function snapshot() {
   return {
+      ocean:state.ocean, family:state.family, strains:state.strains,
       v: 2, lowPower, layouts: state.layouts, layoutIndex: state.layoutIndex,
       chestWait: chest.active ? CHEST_FIRST_DELAY : chest.timer,
       nests: breedings.filter(b => state.fish.includes(b.a) && state.fish.includes(b.b) && !b.a.dead && !b.b.dead)
@@ -1568,6 +1572,7 @@ function update(dt) {
   if (mouse.inside && inTankView(mouse.x, mouse.y)) { lastMouseInTank.x = mouse.x; lastMouseInTank.y = mouse.y; lastMouseInTank.ok = true; }
   updateTurtle(dt);
   updateChest(dt);
+  tickOcean(dt);
   updateFeeder(dt);
   updatePellets(dt);
   shrimp.update(dt, pellets, t);
@@ -2182,6 +2187,7 @@ function drawScene() {
   ctx.clip();
   resetLabels();
   WORLD.drawBackdrop(ctx, t, light);
+  drawOcean(false);
   scoopTargets.length = 0;
   layout.draw(false,t,!!editing);
   drawTurtle();
@@ -2195,6 +2201,7 @@ function drawScene() {
   drawFeeder();
   WORLD.drawLighting(ctx, light, t);
   drawNightGlow();
+  drawOcean(true);
   drawParticles();
   layoutAndDrawLabels();
   drawFloats();
@@ -2217,7 +2224,7 @@ function drawHudButton(id, x, y, w, h, renderer) {
 
 function drawHUD() {
   ctx.save();
-  craft.trim(ctx,tankStyle().id);
+  craft.trim(ctx,tankStyle().id,!visit);
   const ink={color:'#402c20',shadow:false};
   const d=14+2.5*ui.coinPulse;
   drawCoin(wallet.x-d/2,wallet.y-d/2,d);
@@ -2227,6 +2234,11 @@ function drawHUD() {
   for(const [id,a,width] of [['hud:shop',384,42],['hud:sound',429,21],['hud:menu',453,22]]){
     craft.button(ctx,a,4,width,19,id==='hud:shop',ui.hover===id);
     addHot(id,a,4,width,21);
+  }
+  drawTab('book:open',332,4,48,'图鉴',false);
+  if(visit) {
+    const label=encounters[visit.id][0]+(visit.id===0?' ×2':'');
+    txt(label,271,8,{...ink,align:'center',size:11});
   }
   txt('商店',405,8,{...ink,align:'center'});
   craft.sound(ctx,439,13.5,state.muted);
@@ -2752,6 +2764,7 @@ function drawUI() {
   }
 
   if (editing) { editing.render(); return; }
+  if (ui.modal === 'book') { drawBook(); return; }
   if (ui.modal === 'prefs') {
     drawPreferences();
   } else if (ui.modal === 'shop') {
@@ -2889,6 +2902,7 @@ function requestSell(f) {
 
 function performAction(id) {
   if (!id) return;
+  if (id.startsWith('book:')) { bookAction(id.slice(5)); return; }
   if (id==='filter') { category=(category+1)%categories.length; return; }
   if (id==='sort') { sorting=(sorting+1)%sorts.length; return; }
   if (id==='mode') { previewMode=!previewMode; return; }
@@ -3076,6 +3090,7 @@ function onPointerDown(e) {
     p.y < TANK_VIEW.y || p.y >= TANK_VIEW.y + TANK_VIEW.h
   ) return;
 
+  if (greetDolphin(p)) return;
   // 触屏信息卡：点卡片任意处也算再点一下（摸摸头）
   if (touchMode && ui.tappedFish && state.fish.includes(ui.tappedFish) && !ui.tappedFish.dead && t - ui.tappedAt < 6) {
     const cr = touchCardRect();
@@ -3151,6 +3166,7 @@ function bindEvents() {
 // 启动、主循环
 // ==================================================================
 function resetRuntime() {
+  visit=null;
   breedScan = 0; pendingPredator = null; editing = null;
   pellets = []; fxCoins = []; particles = []; floats = []; toasts = []; fishOrder = [];
   ui.modal = null; ui.menu = null; ui.shopMsg = null; ui.hover = null; ui.hoverFish = null; ui.hot = []; ui.hoverLock = null;

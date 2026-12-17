@@ -149,7 +149,7 @@ window.AQCraft=(()=>{
     fishSeal(c,240,260,1.12,trim);
     return canvas;
   }
-  function trim(ctx,id){
+  function trim(ctx,id,showSeal=true){
     const finish=finishes[id];
     box(ctx,4,2.4,472,21.6,3,finish.edge);
     box(ctx,5,3.4,470,19.6,2.6,paper);
@@ -159,7 +159,8 @@ window.AQCraft=(()=>{
     ctx.font='bold 14px "Microsoft YaHei",sans-serif';
     ctx.fillText('摸鱼小缸',16,14);
     for(const a of [10,76])gem(ctx,a,13.5,2.1,'#a26934','#704127');
-    ctx.save();ctx.translate(296,14);
+    if(!showSeal)return;
+    ctx.save();ctx.translate(271,14);ctx.scale(.76,1);
     for(let i=0;i<2;i++){
       if(i)ctx.scale(-1,1);
       stroke(ctx,'M-70 0H-36 Q-30 -4 -25 -1 T-14 -1M-37 3Q-31 0 -26 2 T-17 2','#ac8557',.6);

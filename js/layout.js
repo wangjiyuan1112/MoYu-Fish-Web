@@ -60,6 +60,7 @@ window.AQLayout = (() => {
       p.translate(r.x + (r.flip ? r.w*r.scale : 0),r.y);
       p.scale(r.flip ? -r.scale : r.scale,r.scale);
       if (r.id==='kelp') {
+        if (r.flip) p.transform(1,0,.6*tideStrength(),1,-118*.6*tideStrength(),0);
         for(const [x,h,color] of [[8,72,'olive'],[19,98,'teal'],[32,115,'green'],[50,96,'olive'],[62,79,'teal']])
           world.drawKelp(p,t,x,118,h,x/7,color,4);
       } else p.drawImage(r.img,0,0,r.w,r.h);

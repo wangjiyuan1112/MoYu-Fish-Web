@@ -141,6 +141,7 @@
       if (cache.has(i)) return cache.get(i);
       const canvas=newCanvas(200,125);
       portrait(canvas.getContext('2d'),i*2*PI/count);
+      canvas.finPhase=i*2*PI/count;
       cache.set(i,canvas);
       return canvas;
     }});

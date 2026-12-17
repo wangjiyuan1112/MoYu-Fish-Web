@@ -440,6 +440,11 @@ function updateFish(f, dt) {
     }
   }
   // 起伏和冲刺也随消化恢复，保留原有惯性。
+  if (f.state==='wander' && !fleeing && visit?.id===4) {
+    const flow=tideStrength()*clamp((maxX-f.x)/45,0,1);
+    dvx += (Math.max(16,def.speed*.95)-dvx)*flow;
+    dvy *= 1-.65*flow;
+  }
   f.vx += (dvx * mobility - f.vx) * k;
   f.vy += (dvy * mobility - f.vy) * k;
   f.x += f.vx * dt;
@@ -477,7 +482,7 @@ function updateFish(f, dt) {
     f.coinTimer -= dt;
     if (f.coinTimer <= 0) {
       f.coinTimer = coinInterval(f) * rnd(0.9, 1.12);
-      spawnCoin(f.x + f.facing * rnd(2, 8), f.y - 14, coinValue(f));
+      spawnCoin(f.x + f.facing * rnd(2, 8), f.y - 14, coinValue(f)*(visit?.id===0?2:1));
       if (Math.random() < 0.55) spawnBubble(f.x + rnd(-6, 6), f.y - 10, { size: 6, vy: -rnd(16, 26) });
     }
   } else {

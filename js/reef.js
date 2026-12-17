@@ -313,7 +313,7 @@
       stem.moveTo(0,0);rim.moveTo(0,0);
       for(let j=1;j<=10;j++){
         const a=j/10;
-        const px=(i*10+sin(t*1.14+phase-a*4)*7+sin(a*8+phase)*4)*a;
+        const px=(height*.32*tideStrength()*a+i*10+sin(t*1.14+phase-a*4)*7+sin(a*8+phase)*4)*a;
         const py=-height*a;
         stem.lineTo(px,py);rim.lineTo(px-width*sin(a*3.1),py);
       }
@@ -335,9 +335,9 @@
         const lean=(i-2)*size*.125*dir;
         const root=u+lean*.38+size*.046*sin(i*4);
         const current=swell(u+i*6,t*.83);
-        const tip=root+lean+size*.112*current;
+        const tip=root+lean+s*.38*tideStrength()+size*.112*current;
         const top=v-s+Math.abs(lean)*.51+size*.035*sin(i+t);
-        const mid=root+lean*.22+size*.06*swell(u+i*6,t*.83+.8);
+        const mid=root+lean*.22+s*.11*tideStrength()+size*.06*swell(u+i*6,t*.83+.8);
         const width=Math.sqrt(size)*(.43+.28*cos(i*7)**2);
         ctx.beginPath(); ctx.moveTo(root,v);
         ctx.lineTo(mid-width*.6,v-s*.47); ctx.lineTo((mid+tip)/2-width*.52,v-s*.68); ctx.lineTo(tip,top);
