@@ -122,7 +122,7 @@ function updatePose(f,dt) {
   const def=SPECIES[f.species];
   const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
   const upright=['seahorse','jelly','mermaid'].includes(f.species);
-  f.stroke=((f.stroke ?? 0)+dt*def.rate*(.075+.16*effort))%1;
+  f.stroke=((f.stroke ?? 0)+dt*def.rate*(.075*(1-.4*f.belly)+.16*effort))%1;
   const vertical=clamp(f.vy/def.speed,-1,1);
   const tilt=vertical*(upright ? .08 : .29)*f.facing;
   f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
@@ -177,6 +177,7 @@ function updateFish(f, dt) {
   // 饥饿：距上次吃到鱼食越久饱食度越低，6 小时（21600 秒）耗尽后虚弱
   f.sinceFed = Math.min(FEED_SECONDS + 1, f.sinceFed + dt);
   digestMeals(f,dt);
+  const mobility = 1 - .5*f.belly;
   const weak = f.sinceFed >= FEED_SECONDS;
   if (!f.warnedLast && f.sinceFed >= HUNGER_LAST_CALL) {
     f.warnedLast = true;
@@ -364,7 +365,7 @@ function updateFish(f, dt) {
     const gain = 9;
     let wx = (tx - f.x) * gain, wy = (ty - f.y) * gain;
     const ws = Math.hypot(wx, wy);
-    const cap = Math.max(speed * 1.6, 60);
+    const cap = Math.max(speed * 1.6, 60) * mobility;
     if (ws > cap) { wx *= cap / ws; wy *= cap / ws; }
     const kk = Math.min(1, dt * 14);
     f.vx += (wx - f.vx) * kk;
@@ -438,8 +439,9 @@ function updateFish(f, dt) {
       if(clearance<9) f.retarget=0;
     }
   }
-  f.vx += (dvx - f.vx) * k;
-  f.vy += (dvy - f.vy) * k;
+  // 起伏和冲刺也随消化恢复，保留原有惯性。
+  f.vx += (dvx * mobility - f.vx) * k;
+  f.vy += (dvy * mobility - f.vy) * k;
   f.x += f.vx * dt;
   f.y += f.vy * dt;
 

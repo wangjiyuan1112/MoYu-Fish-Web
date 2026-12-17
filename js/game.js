@@ -179,6 +179,11 @@ function digestMeals(f, dt) {
   const meals = f.meals;
   for (let i=0; i<meals.length; i++) meals[i] -= dt;
   while (meals.length && meals[0] <= 0) meals.shift();
+  // 最新的一粒负责正常饱腹，之前尚未消化的每粒贡献一半最大负担。
+  // 最老的一粒到期时贡献已经归零，移除它不会让体形或速度突变。
+  f.belly = 0;
+  for (let i=0; i<meals.length-1; i++) f.belly += .5 * Math.sqrt(meals[i]/DIGEST_SECONDS);
+  f.belly = Math.min(1,f.belly);
   f.fullness = meals.length > 1 ? 100 + (meals.length-1)*20 : fullnessAt(f.sinceFed);
 }
 
@@ -210,7 +215,7 @@ function addFishTo(s, species, opt = {}) {
     quality: normalizeQuality(opt.quality, species),
     xp: opt.xp ?? 0,
     level: 1,
-    sinceFed,
+    sinceFed, belly: 0,
     meals: !dead && Array.isArray(opt.meals) ? opt.meals.filter(n=>Number.isFinite(n) && n>0 && n<=DIGEST_SECONDS)
       .slice(0,3).sort((a,b)=>a-b) : [],
     overfedDeath: dead && opt.overfedDeath === true,
@@ -558,7 +563,7 @@ function hitFishAt(x, y) {
     const hh = (puff ? 32 : sp.h) * 0.92 * g;
     const bob = f.dead ? 0 : fishBob(f) * g;
     const dx = (x - f.x) / Math.max(16, hw + 4);
-    const dy = (y - (f.y + bob)) / Math.max(15, hh + 4);
+    const dy = (y - (f.y + bob)) / Math.max(15, hh * (y > f.y + bob ? 1 + .65*f.belly : 1) + 4);
     const distance = (x-f.x)**2 + (y-f.y-bob)**2;
     if (dx*dx + dy*dy <= 1 && distance < best) { closest = f; best = distance; }
   }
@@ -935,7 +940,7 @@ function eatPellet(f, p) {
   f.warnedLast = false;
   f.xp += 1;
   f.happyTimer = 0.8;
-  f.boost = 0.4;
+  f.boost = f.belly ? 0 : 0.4;
   state.totalFed += 1;
   state.tutorialDone = true;
   markDirty();
@@ -969,6 +974,7 @@ function killFish(f, overfed = false) {
   f.dead = true;
   f.overfedDeath = overfed;
   f.meals.length = 0;
+  f.belly = 0;
   f.deadT = 0;
   f.sinceFed = FEED_SECONDS;
   f.fullness = 0;
@@ -1078,7 +1084,7 @@ function joyCount() {
 }
 /** 让一条鱼开心地绕鼠标转一圈；返回是否真的开始 */
 function startJoy(f, opt = {}) {
-  if (f?.coverTime > 0) return false;
+  if (f?.coverTime > 0 || f?.belly > 0) return false;
   if (!f || f.dead || !state.fish.includes(f)) return false;
   if (f.state !== 'wander' && f.state !== 'seek') return false;
   if (!opt.force && (f.joyCd > 0 || joyCount() >= JOY_MAX_FISH)) return false;
@@ -1875,6 +1881,35 @@ function drawLegend(f,x,y,w,h) {
   ctx.restore();
 }
 
+// 在鱼自身的坐标系内鼓起下腹，保留背、眼和尾鳍的原始动画。
+// 复用一张小画布，整数切片避免转身、缩放时出现缝隙。
+let bellyBuffer;
+function drawFedFish(frame, f, w, h, puffed) {
+  const side = 96;
+  if (!bellyBuffer) bellyBuffer = document.createElement('canvas');
+  const c = bellyBuffer;
+  if (c.width !== 144) c.width = c.height = 144;
+  const pen = c.getContext('2d');
+  pen.clearRect(0,0,144,144);
+  const upright = f.species==='seahorse' || f.species==='mermaid' || f.species==='jelly';
+  const center = upright ? (f.species==='jelly' ? .32 : .50) : f.species==='betta' ? .68 : .56;
+  const radius = upright ? .21 : f.species==='betta' ? .18 : .31;
+  const depth = f.belly * (puffed ? .19 : upright ? .24 : .42);
+  const fw=frame.width, fh=frame.height;
+  if (!upright) pen.drawImage(frame,0,0,fw,fh*.45,0,0,side,43);
+  for (let i=0;i<side;i++) {
+    const u=((i+.5)/side-center)/radius;
+    const bulge=depth*side*Math.max(0,1-u*u)**2;
+    if (upright) {
+      pen.drawImage(frame,0,i*fh/side,fw,fh/side,24-bulge/2,i,side+bulge,1);
+    } else {
+      pen.drawImage(frame,i*fw/side,fh*.45,fw/side,fh*.55,i,43,1,side-43+bulge);
+    }
+  }
+  if (upright) ctx.drawImage(c,0,0,144,side,-w*.75,-h/2,w*1.5,h);
+  else ctx.drawImage(c,0,0,side,144,-w/2,-h/2,w,h*1.5);
+}
+
 function drawFishAll() {
   fishOrder = state.fish.slice().sort((a, b) => a.y - b.y);
   const hunted = new Set();
@@ -1928,7 +1963,8 @@ function drawFishAll() {
     ctx.rotate(f.pitch||0);
     ctx.scale(f.facing*g*(f.yaw??1),g);
     const baseDw = sw * 2, baseDh = sh * 2;
-    ctx.drawImage(frame, -Math.floor(baseDw / 2), -Math.floor(baseDh / 2), baseDw, baseDh);
+    if (f.belly > 0) drawFedFish(frame,f,baseDw,baseDh,puffed);
+    else ctx.drawImage(frame, -baseDw/2, -baseDh/2, baseDw, baseDh);
     ctx.restore();
     const topY = cyp - Math.ceil(dh / 2);
     fishTops.set(f, { x: cxp, topY });
