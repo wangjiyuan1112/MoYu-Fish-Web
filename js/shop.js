@@ -74,13 +74,7 @@ function drawShopCard(idx,key) {
 }
 
 function decorPreview(def) {
-  const spriteMap = {
-    coral: DECOR_SPR.coralGarden, bubbler: DECOR_SPR.bubbler, clam: DECOR_SPR.clam,
-    carpet: DECOR_SPR.carpet, iwagumi: DECOR_SPR.iwagumi, driftwood: DECOR_SPR.driftwood,
-    mossTree: DECOR_SPR.mossTree, holland: DECOR_SPR.holland, bigBranch: DECOR_SPR.bigBranch,
-    rockery: DECOR_SPR.rockery, gundam: DECOR_SPR.gundam,
-  };
-  const sprite = def.id === 'kelp' ? PREVIEW.kelpForest : spriteMap[def.id];
+  const sprite = DECOR_SPR[def.id === 'coral' ? 'coralGarden' : def.id];
   return { sprite, w: sprite.logicalW, h: sprite.logicalH };
 }
 
@@ -465,8 +459,6 @@ function drawSellConfirm() {
   addHot('sell-ok', bx, by, bw, bh);
 }
 
-// 商店预览专用：海草森林小图（用 sprites 的 Painter 现画一个 32×30 的小景）
-const PREVIEW = window.AQSprites.EXTRA;
 
 
 function riskNames(species) {
@@ -524,12 +516,8 @@ function buyFish(species, confirmed = false) {
 }
 
 function decorPlaceFx(id) {
-  const spots = {
-    coral: [115, 230], kelp: [60, 214], bubbler: [157, 237], clam: [334, 234],
-    carpet: [111, 238], iwagumi: [429, 219], mossTree: [320, 217], holland: [160, 216],
-    driftwood: [58, 223], bigBranch: [102, 180], rockery: [374, 186], gundam: [244, 194],
-  };
-  const [x,y] = layout.point(id,...spots[id]);
+  const sprite = decorPreview(DECOR_MAP[id]);
+  const [x,y] = layout.point(id,sprite.w/2,sprite.h/2);
   spawnSparkles(x,y,9,24,{size:9});
   if (id === 'bubbler') for (let i=0;i<12;i++) spawnBubble(x+rnd(-4,4),y-i*3,{size:8});
 }

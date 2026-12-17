@@ -1,11 +1,14 @@
 // 布景使用 480×270 逻辑坐标。渲染、点击、粒子、避险都通过同一份变换定位。
 'use strict';
 window.AQLayout = (() => {
+  // 默认造景留出中央水道。自定义布局使用玩家保存的坐标与比例。
   const pieces = [
-    ['bigBranch',14,118], ['rockery',304,132], ['gundam',188,144], ['kelp',44,119],
-    ['holland',120,186], ['mossTree',290,188], ['driftwood',20,200], ['iwagumi',396,194],
-    ['coral',86,212,true], ['coral2',352,212,true], ['carpet',78,228,true], ['carpet2',268,230,true],
-    ['clam',312,245,true], ['bubbler',144,229,true],
+    ['bigBranch',350,84,false,.66], ['rockery',290,140,false,.69],
+    ['kelp',12,76,false,.83], ['holland',358,167,false,.8],
+    ['mossTree',38,135], ['driftwood',92,165,false,.9], ['iwagumi',18,189,false,.91],
+    ['coral',404,146,true,1.08], ['coral2',266,204,true,.72],
+    ['carpet',72,209,true,.86], ['carpet2',322,218,true,.84],
+    ['gundam',379,176,true,.72], ['clam',157,216,true], ['bubbler',130,229,true,.83],
   ];
   const clamp = (v, a, b) => Math.max(a, Math.min(v,b));
   const base = key => key.replace(/2$/, '');
@@ -25,12 +28,12 @@ window.AQLayout = (() => {
   function create({state, ctx, world, sprites, text, rect, defs}) {
     const positions = () => state().layouts[state().layoutIndex];
     function piece(key) {
-      const [, x, y, front] = names.get(key);
+      const [, x, y, front, scale=1] = names.get(key);
       const id = base(key);
       const img = sprites[id === 'coral' ? 'coralGarden' : id];
-      const w = key === 'kelp' ? 72 : img.logicalW, h = key === 'kelp' ? 118 : img.logicalH;
-      const r = positions()[key] || {x, y, scale:1, flip:false, front:!!front};
-      return { ...r, key, id, img, w, h, ox:x, oy:y };
+      const w = img.logicalW, h = img.logicalH;
+      const r = positions()[key] || {x, y, scale, flip:false, front:!!front};
+      return { ...r, key, id, img, w, h };
     }
     function place(r) {
       const { key, scale, flip, front } = r;
@@ -40,7 +43,7 @@ window.AQLayout = (() => {
     }
     function point(key, x, y) {
       const r = piece(key);
-      return [r.x + (r.flip ? r.w - (x-r.ox) : x-r.ox) * r.scale, r.y + (y-r.oy) * r.scale];
+      return [r.x + (r.flip ? r.w - x : x) * r.scale, r.y + y * r.scale];
     }
     function refuge(f) {
       if (!state().decor.kelp) return null;
@@ -59,11 +62,22 @@ window.AQLayout = (() => {
       p.save();
       p.translate(r.x + (r.flip ? r.w*r.scale : 0),r.y);
       p.scale(r.flip ? -r.scale : r.scale,r.scale);
+      // 贴地阴影随摆件一起缩放，拱桥中间留空。
+      const feet = r.id==='driftwood' ? [.18,.82] : [.5];
+      p.fillStyle='rgba(0,60,76,.27)';
+      for (const foot of feet) {
+        p.beginPath();
+        p.ellipse(r.w*foot,r.h*.953,r.w*.47/feet.length,Math.min(4,r.h*.1),0,0,Math.PI*2);
+        p.fill();
+      }
       if (r.id==='kelp') {
-        if (r.flip) p.transform(1,0,.6*tideStrength(),1,-118*.6*tideStrength(),0);
-        for(const [x,h,color] of [[8,72,'olive'],[19,98,'teal'],[32,115,'green'],[50,96,'olive'],[62,79,'teal']])
-          world.drawKelp(p,t,x,118,h,x/7,color,4);
-      } else p.drawImage(r.img,0,0,r.w,r.h);
+        // 以根部为支点，随潮流倾斜。
+        const lean = (r.flip ? -1 : 1) * (.25*tideStrength() + .055*Math.sin(t*1.14));
+        p.transform(1,0,lean,1,-r.h*lean,0);
+      }
+      p.imageSmoothingEnabled=true;
+      p.imageSmoothingQuality="high";
+      p.drawImage(r.img,0,0,r.w,r.h);
       p.restore();
     }
     const ids=pieces.map(([k])=>base(k));

@@ -276,7 +276,7 @@ function levelFromXp(xp) {
   return lv;
 }
 
-function newGameState() {
+function newGameState(withStarters = true) {
   const s = {
     layouts: [{}, {}, {}], layoutIndex: 0,
     coins: 15,
@@ -297,9 +297,11 @@ function newGameState() {
     totalPet: 0,
     totalCoins: 0,
   };
+  if (!withStarters) return s;
   addFishTo(s, 'clown', { nickname: '橙橙', coinTimer: 4.5, petCooldown: 6, x: 134, y: 124 });
   addFishTo(s, 'blue', { nickname: '蓝波', coinTimer: 6.5, petCooldown: 10, x: 239, y: 78 });
   addFishTo(s, 'yellow', { nickname: '金条', coinTimer: 8.5, petCooldown: 12, x: 367, y: 120 });
+  addFishTo(s, 'betta', { nickname: '流霞', genes: {strain:'绯红'}, coinTimer: 10.5, petCooldown: 14, x: 285, y: 152 });
   return s;
 }
 
@@ -314,8 +316,7 @@ function loadState() {
     const { data: d, recovered } = storage.read();
     if (!d) return newGameState();
     if (recovered) storageNotice = '已从最近的有效备份恢复鱼缸';
-    const s = newGameState();
-    s.fish = [];
+    const s = newGameState(false);
     restoreBook(s,d);
     s.layoutIndex = sanitizeInt(d.layoutIndex, 0, 2, 0);
     s.layouts = window.AQLayout.sanitize(d.layouts);
@@ -1595,7 +1596,7 @@ function updateAmbient(dt) {
     amb.stone -= dt;
     if (amb.stone <= 0) {
       amb.stone = rnd(0.13, 0.22);
-      const [x,y] = layout.point('bubbler',157,226);
+      const [x,y] = layout.point('bubbler',13,1);
       spawnBubble(x+rnd(-3,3), y, { size: pick([6,8,8,10,12]), vy: -rnd(30,46), wob:rnd(4,8), life:rnd(4,6) });
     }
   }
@@ -1605,9 +1606,9 @@ function updateAmbient(dt) {
     if (amb.moss <= 0) {
       amb.moss = rnd(1.6, 3.4);
       const spots = [];
-      if (state.decor.bigBranch) spots.push(layout.point('bigBranch',60,148), layout.point('bigBranch',104,138));
-      if (state.decor.mossTree) spots.push(layout.point('mossTree',322,202));
-      if (state.decor.driftwood) spots.push(layout.point('driftwood',65,213));
+      if (state.decor.bigBranch) spots.push(layout.point('bigBranch',55,42), layout.point('bigBranch',102,26));
+      if (state.decor.mossTree) spots.push(layout.point('mossTree',32,14));
+      if (state.decor.driftwood) spots.push(layout.point('driftwood',51,13));
       if (spots.length) {
         const sp = pick(spots);
         spawnBubble(sp[0] + rnd(-6, 6), sp[1] + rnd(-4, 4), { size: pick([6, 8]), vy: -rnd(12, 19), wob: rnd(3, 6) });
@@ -1619,7 +1620,7 @@ function updateAmbient(dt) {
     amb.fall -= dt;
     if (amb.fall <= 0) {
       amb.fall = rnd(0.25, 0.5);
-      spawnBubble(...layout.point('rockery',361,216), {size:7, vy:-rnd(10,18), wob:3});
+      spawnBubble(...layout.point('rockery',57,84), {size:7, vy:-rnd(10,18), wob:3});
     }
   }
   if (state.decor.gundam) {
@@ -1627,14 +1628,14 @@ function updateAmbient(dt) {
     amb.gundam -= dt;
     if (amb.gundam <= 0) {
       amb.gundam = rnd(2.4, 4.6);
-      spawnSparkles(...layout.point('gundam',246,186),1,2,{size:7});
+      spawnSparkles(...layout.point('gundam',48,49),1,2,{size:7});
     }
   }
   if (state.decor.clam) {
     amb.clam -= dt;
     if (amb.clam <= 0) {
       amb.clam = rnd(2.2, 4.4);
-      const pos = layout.point('clam',334,236);
+      const pos = layout.point('clam',22,16);
       spawnSparkles(...pos, 1, 3, {size:7});
       if (Math.random() < 0.5) spawnBubble(...pos,{size:6,vy:-rnd(12,20),wob:3});
     }
@@ -1644,7 +1645,7 @@ function updateAmbient(dt) {
     amb.carpet -= dt;
     if (amb.carpet <= 0) {
       amb.carpet = rnd(0.9, 2.0);
-      const pos = Math.random()<0.5 ? layout.point('carpet',111,234) : layout.point('carpet2',301,234);
+      const pos = Math.random()<0.5 ? layout.point('carpet',33,6) : layout.point('carpet2',33,4);
       spawnBubble(...pos, {size:6,vy:-rnd(9,17),wob:3,life:rnd(2.4,4.2)});
     }
   }
@@ -2454,7 +2455,7 @@ function drawNightGlow() {
   ctx.globalCompositeOperation = 'lighter';
   if (state.decor.gundam) {
     // 探机残骸的绿色电子眼
-    const [gx,gy] = layout.point('gundam',246,186);
+    const [gx,gy] = layout.point('gundam',48,49);
     const gg = ctx.createRadialGradient(gx,gy,1,gx,gy,16);
     gg.addColorStop(0, `rgba(90,255,150,${0.55 * n})`);
     gg.addColorStop(1, 'rgba(60,255,140,0)');
@@ -2462,7 +2463,7 @@ function drawNightGlow() {
     ctx.beginPath(); ctx.arc(gx,gy,16,0,Math.PI*2); ctx.fill();
   }
   if (state.decor.clam) {
-    const [px,py] = layout.point('clam',336,236);
+    const [px,py] = layout.point('clam',22,16);
     const pg = ctx.createRadialGradient(px,py,1,px,py,22);
     pg.addColorStop(0, `rgba(180,235,255,${0.22 * n})`);
     pg.addColorStop(1, 'rgba(150,220,255,0)');
@@ -3824,7 +3825,7 @@ function renderSheet() {
   }
   for (const k of ['coralGarden', 'bubbler', 'clam', 'iwagumi', 'driftwood', 'carpet', 'mossTree', 'holland', 'bigBranch', 'rockery', 'gundam']) cells.push(DECOR_SPR[k]);
   cells.push(craft.coin,craft.food,ICONS.heart);
-  cells.push(SP.EXTRA.chest,SP.EXTRA.feeder,SP.EXTRA.kelpForest);
+  cells.push(SP.EXTRA.chest,SP.EXTRA.feeder,DECOR_SPR.kelp);
   const cols = 6, cw = 80, ch = 45;
   cells.forEach((c, i) => {
     const col = i % cols, row = Math.floor(i / cols);
@@ -3877,7 +3878,7 @@ function makeRichTank() {
   add('mermaid', { nickname: '汐汐', xp: 6, fullness: 90, coinTimer: 4.5, petCooldown: 10, x: 226, y: 106 });
   state.decor = emptyDecor();
   state.decorOwned = emptyDecor();
-  for (const id of ['coral', 'kelp', 'bubbler', 'clam', 'carpet', 'iwagumi', 'holland', 'driftwood', 'bigBranch', 'rockery', 'gundam']) { state.decor[id] = true; state.decorOwned[id] = true; }
+  for (const id of ['coral', 'kelp', 'bubbler', 'clam', 'carpet', 'iwagumi', 'holland', 'mossTree', 'driftwood', 'bigBranch', 'rockery', 'gundam']) { state.decor[id] = true; state.decorOwned[id] = true; }
   state.tutorialDone = true;
   state.totalFed = 38;
   state.totalPet = 26;
@@ -3891,7 +3892,7 @@ function testHover(id) {
 }
 
 async function boot() {
-  await Promise.all([WORLD.ready, SP.FISH.betta.ready]);
+  await Promise.all([WORLD.ready, SP.FISH.betta.ready, SP.decorReady]);
   api = window.aquarium || null;
   isDesktop = Boolean(api && api.isDesktop);
   if (isDesktop) document.body.classList.add('desktop');
