@@ -1595,9 +1595,9 @@ function updateAmbient(dt) {
   if (state.decor.bubbler) {
     amb.stone -= dt;
     if (amb.stone <= 0) {
-      amb.stone = rnd(0.13, 0.22);
+      amb.stone = rnd(0.26, 0.44);
       const [x,y] = layout.point('bubbler',13,1);
-      spawnBubble(x+rnd(-3,3), y, { size: pick([6,8,8,10,12]), vy: -rnd(30,46), wob:rnd(4,8), life:rnd(4,6) });
+      spawnBubble(x+rnd(-3,3), y, { size: pick([6,8,8,10,12]), vy: -rnd(21,32), wob:rnd(4,8), life:rnd(4,6) });
     }
   }
   if (state.decor.bigBranch || state.decor.mossTree || state.decor.driftwood) {

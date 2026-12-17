@@ -522,7 +522,7 @@ function decorPlaceFx(id) {
   const sprite = decorPreview(DECOR_MAP[id]);
   const [x,y] = layout.point(id,sprite.w/2,sprite.h/2);
   spawnSparkles(x,y,9,24,{size:9});
-  if (id === 'bubbler') for (let i=0;i<12;i++) spawnBubble(x+rnd(-4,4),y-i*3,{size:8});
+  if (id === 'bubbler') for (let i=0;i<6;i++) spawnBubble(x+rnd(-4,4),y-i*3,{size:8,vy:-rnd(13,24)});
 }
 
 function buyDecor(id) {
