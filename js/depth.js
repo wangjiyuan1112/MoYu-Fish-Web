@@ -91,8 +91,9 @@ const waterDepth = (() => {
     }
 
     // 同一分辨率只用一张临时画布。不缩放原图，避免远景的透明鳍缘二次采样。
-    function frame(source, f, night) {
-      if (f.dead || f.depth >= -.01) return source;
+    function frame(source, f, night, time) {
+      const beam = world.sunlightAt(f.x,f.y,time)*(1-night);
+      if (f.dead || (beam < .02 && f.depth >= -.01)) return source;
       const {width:w,height:h} = source;
       const key = w + 'x' + h;
       if (!tints.has(key)) tints.set(key,window.AQSprites.newCanvas(w,h).getContext('2d'));
@@ -101,12 +102,22 @@ const waterDepth = (() => {
       pen.drawImage(source,0,0);
       pen.save();
       pen.globalCompositeOperation = 'source-atop';
-      pen.globalAlpha = -f.depth;
+      pen.globalAlpha = Math.max(0,-f.depth);
       const haze = pen.createLinearGradient(0,0,0,h);
       haze.addColorStop(0,'rgba(94,'+Math.round(206-89*night)+','+Math.round(244-77*night)+',.30)');
       haze.addColorStop(1,'rgba(13,'+Math.round(97-44*night)+','+Math.round(165-51*night)+',.38)');
       pen.fillStyle = haze;
       pen.fillRect(0,0,w,h);
+      if (beam > .02) {
+        const rim = pen.createLinearGradient(0,0,w*.11,h);
+        rim.addColorStop(0,'#ffeda4');
+        rim.addColorStop(.48,'#fff6bc18');
+        rim.addColorStop(.7,'#07487616');
+        rim.addColorStop(1,'#86ffdc77');
+        pen.globalAlpha = beam*.72;
+        pen.fillStyle = rim;
+        pen.fillRect(0,0,w,h);
+      }
       pen.restore();
       return pen.canvas;
     }

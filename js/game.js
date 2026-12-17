@@ -76,7 +76,7 @@ const habitat = window.AQHabitat;
 const shrimp = habitat.shrimp(230);
 const layout = window.AQLayout.create({ state: () => state, ctx, world: WORLD, sprites: DECOR_SPR,
   text: txt, rect:pxRect, defs:DECOR_MAP });
-const depthView = waterDepth.create(ctx, WORLD, layout);
+let depthView = waterDepth.create(ctx, WORLD, layout);
 let t = 0;
 let sessionT = 0;
 let lastTs = 0;
@@ -1982,7 +1982,7 @@ function drawFishAll() {
       ctx.save();
       ctx.globalAlpha = f.coverTime > 0 ? .38 : 1 + Math.min(0, f.depth) * .09;
       if (f.genes.color === '星辉') { ctx.shadowColor = '#51ffed'; ctx.shadowBlur = 9; }
-      const image = depthView.frame(frame, f, light.night);
+      const image = depthView.frame(frame, f, light.night, t);
       if (f.depth > .01) {
         ctx.filter = 'saturate(' + (1+.19*f.depth) + ') contrast(' + (1+.08*f.depth) + ') brightness(' + (1+.055*f.depth) + ')';
       }
@@ -3200,6 +3200,7 @@ function syncCanvasResolution(knownWidth) {
   canvas.width = Math.round(W * target);
   canvas.height = Math.round(H * target);
   ctx.setTransform(target, 0, 0, target, 0, 0);
+  depthView = waterDepth.create(ctx, WORLD, layout);
   if (state && !sheetMode) {
     drawScene();
     drawUI();
