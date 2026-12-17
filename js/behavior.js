@@ -3,15 +3,16 @@
 // 捕食：体型大 ≥2 档的掠食鱼有概率追猎并吞掉小鱼
 //   河豚 / 水母 / 美人鱼不可吞，掠食鱼之间也互不吞食
 // ------------------------------------------------------------------
+function ediblePair(pd,qd) {
+  return !!pd?.predator && !!qd && !qd.secret && !qd.inedible && !qd.predator && pd.size >= qd.size + 2;
+}
+
 function canEat(pred, prey) {
   if (!pred || !prey || pred === prey) return false;
   if (pred.dead || prey.dead || prey.coverTime > 0) return false;
   if (!state.fish.includes(pred) || !state.fish.includes(prey)) return false;
   const pd = SPECIES[pred.species], qd = SPECIES[prey.species];
-  if (!pd || !qd || !pd.predator) return false;
-  if (qd.secret || qd.inedible || qd.predator) return false;
-  if (prey.species === pred.species) return false;
-  return (pd.size || 1) >= (qd.size || 1) + 2;
+  return ediblePair(pd,qd);
 }
 
 function eatPrey(pred, prey) {
@@ -54,6 +55,14 @@ function eatPrey(pred, prey) {
 function startHunt(pred, prey) {
   if (!canEat(pred, prey)) return false;
   if (pred.dead || pred.state === 'hunt' || pred.state === 'breed' || pred.state === 'seek' || pred.state === 'joy' || pred.state === 'heart') return false;
+  for (const mate of state.fish) {
+    if (!mate.dead && mate.species === prey.species && Math.hypot(mate.x-prey.x,mate.y-prey.y)<155) {
+      mate.scatterUntil = t + rnd(1.6,2.6);
+      mate.tx = clamp(mate.x + Math.sign(mate.x-pred.x)*95,45,435);
+      mate.ty = clamp(mate.y + (mate.y>prey.y ? 52 : -52),SPECIES[mate.species].yMin,SPECIES[mate.species].yMax);
+      mate.retarget = 3;
+    }
+  }
   pred.state = 'hunt';
   pred.huntTarget = prey;
   pred.huntTimer = HUNT_MAX_TIME;
@@ -90,7 +99,7 @@ function updatePredation(dt) {
   for (const f of state.fish) {
     if (f.dead) continue;
     const def = SPECIES[f.species];
-    if (!def || !def.predator) continue;
+    if (!def || !def.predator || f.fullness <= 0) continue;
     if (f.state !== 'wander' || f.huntCd > 0 || !isGrown(f)) continue;
     // 在附近找最合适的小鱼（体型差 ≥2、可吞食）
     let best = null, bestD = 120 * 120;
@@ -129,6 +138,16 @@ function updatePose(f,dt) {
 }
 
 
+// 加速度响应、划水周期、停顿占比、冲刺幅度、上下起伏
+const SWIM = {
+  clown:[4.8,2.1,.14,.65,5], blue:[3.6,2.8,.05,.42,3], yellow:[2,4,.08,.28,2],
+  butterfly:[3,3,.19,.42,8], puffer:[2.7,3.5,.29,.54,4], angel:[1.6,5,.05,.21,6],
+  seahorse:[4,4.2,.43,.51,10], jelly:[2.9,2.6,.24,.62,13], mandarin:[5,1.8,.21,.69,6],
+  parrot:[4,3.1,.23,.56,7], lantern:[1.9,4.4,.22,.34,5], ray:[1.3,6,0,.21,1],
+  lionfish:[1.7,5.1,.26,.4,3], eel:[4.5,2.5,.1,.73,9], sunfish:[1.1,6.5,.12,.18,2],
+  betta:[3.2,3.8,.2,.55,6], mermaid:[2,4.8,.08,.3,9],
+};
+
 function updateFish(f, dt) {
   if (f.dead) {
     updateDeadFish(f, dt);
@@ -155,16 +174,13 @@ function updateFish(f, dt) {
     if (f.puffTimer < 0) f.puffTimer = 0;
   }
 
-  // 饥饿：距上次吃到鱼食越久饱食度越低，6 小时（21600 秒）整耗尽即饿死
+  // 饥饿：距上次吃到鱼食越久饱食度越低，6 小时（21600 秒）耗尽后虚弱
   f.sinceFed = Math.min(FEED_SECONDS + 1, f.sinceFed + dt);
   f.fullness = fullnessAt(f.sinceFed);
-  if (f.sinceFed >= FEED_SECONDS) {
-    killFish(f);
-    return;
-  }
+  const weak = f.sinceFed >= FEED_SECONDS;
   if (!f.warnedLast && f.sinceFed >= HUNGER_LAST_CALL) {
     f.warnedLast = true;
-    addToast(`${f.nickname} 饿得发晕啦！约 ${fmtHuman(FEED_SECONDS - f.sinceFed)}内再不喂就会饿死…`, 2.8);
+    addToast(`${f.nickname} 饿得发晕啦！约 ${fmtHuman(FEED_SECONDS - f.sinceFed)}内再不喂就会虚弱…`, 2.8);
     AUDIO.sfx('deny');
   }
 
@@ -333,7 +349,9 @@ function updateFish(f, dt) {
       chooseWanderTarget(f, def);
       f.retarget = rnd(2.0, 5.2);
     }
-    habitat.school(state.fish, f, dt, mouse);
+    if (f.scatterUntil > t) speed *= 1.45;
+    else habitat.school(state.fish, f, dt, mouse);
+    if (weak) speed *= .45;
     tx = f.tx;
     ty = f.ty;
   } else if (f.state === 'seek') {
@@ -394,13 +412,18 @@ function updateFish(f, dt) {
   const dl = Math.hypot(dx, dy);
   if (dl > 1.55) { dx /= dl; dy /= dl; }
   const stateSeek = f.state === 'seek';
-  const k = 1-Math.exp(-dt*(stateSeek ? 5.6 : 2.35));
+  const gait = SWIM[f.species];
+  const k = 1-Math.exp(-dt*(stateSeek ? 5.6 : f.state === 'wander' && !fleeing ? gait[0] : 2.35));
   let dvx = dx * speed;
   let dvy = dy * speed;
   if (f.state === 'wander' && !fleeing) {
     // 顺势滑行并提前绕开玻璃，近目标缓行。主动觅食、躲避和巡游不受影响。
     const phase=t*def.bobRate+f.phase;
-    const coast=f.species==='betta' ? .77+.27*Math.sin(phase*.91) : .86+.17*Math.sin(phase*.74);
+    const [,period,pause,burst,lift] = gait;
+    const beat = ((t + f.phase*.22) % period) / period;
+    const coast = f.scatterUntil > t ? 1 : beat < pause ? .12 :
+      .86 + burst * Math.cos((beat-pause)/(1-pause)*Math.PI);
+    dvy += lift * Math.sin(beat*2*Math.PI);
     const approach=clamp(len/38,.48,1);
     const vertical=f.species==='seahorse'||f.species==='jelly';
     const arc=Math.sin(phase*.51)*Math.min(1,len/45);

@@ -154,7 +154,7 @@ function updateBreeding(dt) {
     breedScan = 0.25;
     for (const species of SPECIES_ORDER) {
       if (fishCount() + breedings.length >= FISH_CAP || deadFishCount()) break;
-      startBreeding(species);
+      if (!state.pausedSpecies.includes(species)) startBreeding(species);
     }
   }
   for (let i = breedings.length - 1; i >= 0; i--) {

@@ -27,7 +27,8 @@ function rollChildQuality(qa, qb) {
 
 function coinInterval(f) {
   const def = SPECIES[f.species];
-  let iv = def.interval / (1 + BALANCE.decorBonus * decorCount());
+  let iv = def.interval / ((1 + BALANCE.ownedBonus * decorOwnedCount() + BALANCE.decorBonus * decorCount()) *
+    (1 + .03 * Math.max(0, QUALITY_ORDER.indexOf(f.quality))));
   if (f.level >= 4) iv *= BALANCE.levelInterval;
   return iv;
 }

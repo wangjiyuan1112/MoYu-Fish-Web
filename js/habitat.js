@@ -86,26 +86,28 @@ window.AQHabitat = (() => {
     f.schoolIn = (f.schoolIn || 0) - dt;
     if (f.schoolIn > 0) return;
     f.schoolIn = 0.35;
-    let count = 0, x = 0, y = 0, parent = null, nearest = Infinity;
+    const group = fish.filter(o => !o.dead && o.species === f.species && o.state === 'wander' && !(o.scatterUntil > t));
+    const leader = group[0];
+    const slot = group.indexOf(f);
+    let parent = null, nearest = Infinity;
     for (const other of fish) {
       if (other === f || other.dead || other.state === 'hunt' || other.coverTime > 0) continue;
       const dist = Math.hypot(f.x - other.x, f.y - other.y);
       if (f.grow < 60 && f.parents.includes(other.uid) && dist < nearest) {
         parent = other; nearest = dist;
       }
-      if (other.species !== f.species || dist > 160) continue;
-      x += other.x + other.vx * 1.4;
-      y += other.y + other.vy * 1.4;
-      count++;
+
     }
     if (parent) {
       f.tx = parent.x - parent.facing * 27;
       f.ty = parent.y + 14;
     } else if (f.genes.temper === '亲人' && mouse.inside && mouse.y > 40 && Math.abs(mouse.x - f.x) < 95) {
       f.tx = mouse.x; f.ty = mouse.y;
-    } else if (count && Math.hypot(f.x - x / count, f.y - y / count) > 54) {
-      f.tx = f.tx * 0.3 + x / count * 0.7;
-      f.ty = f.ty * 0.3 + y / count * 0.7;
+    } else if (slot > 0) {
+      const dir = Math.sign(leader.tx-leader.x) || leader.facing;
+      const def = SPECIES[f.species];
+      f.tx = clamp(leader.x + dir*(Math.min(65,Math.abs(leader.tx-leader.x))-32),36,444);
+      f.ty = clamp(leader.y + leader.vy*.7 + (slot%2 ? 19 : -19),def.yMin,def.yMax);
     } else return;
     f.retarget = 0.6;
   }

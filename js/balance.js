@@ -88,5 +88,5 @@ const BALANCE = {
   buyThresholds: [.74,.94,.99],
   childThresholds: [.15,.55,.85],
   mutation: .08, star: .005, resize: .18, pattern: .25, temperament: .25,
-  decorBonus: .06, levelInterval: .9, saleBase: .55, saleStep: .1,
+  ownedBonus: .04, decorBonus: .02, levelInterval: .9, saleBase: .55, saleStep: .1,
 };

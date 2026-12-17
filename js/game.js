@@ -32,7 +32,8 @@ let lastAutoFeed = new Set();
 const storage = window.AQStorage(SAVE_KEY, (d) => {
   if (!d || ![1, 2].includes(d.v ?? 1) || !Array.isArray(d.fish) || d.fish.length > FISH_CAP ||
     !Number.isFinite(d.coins) || !Number.isFinite(d.food)) return false;
-  return d.fish.every(f => f && Object.hasOwn(SPECIES, f.species));
+  return (d.reserve === undefined || (Array.isArray(d.reserve) && d.reserve.length <= FISH_CAP &&
+    d.reserve.every(f => f && !f.dead && Object.hasOwn(SPECIES,f.species)))) && d.fish.every(f => f && Object.hasOwn(SPECIES, f.species));
 });
 
 const SP = window.AQSprites;
@@ -168,7 +169,7 @@ function fmtNum(n) {
 // ------------------------------------------------------------------
 // 状态：创建、存档、读取
 // ------------------------------------------------------------------
-/** 饱食度 = 距离饿死还剩的比例（0~100），与 6 小时断粮倒计时一一对应 */
+/** 饱食度 = 距离虚弱还剩的比例（0~100），与 6 小时断粮倒计时一一对应 */
 function fullnessAt(sinceFed) {
   return clamp(100 * (1 - sinceFed / FEED_SECONDS), 0, 100);
 }
@@ -254,8 +255,8 @@ function newGameState() {
     food: 8,
     foodMax: 12,
     foodRegen: 0,
-    fish: [],
-    decor: emptyDecor(),       // 当前摆放在缸里的装饰（决定 +6% 吐币加成）
+    fish: [], reserve: [], pausedSpecies: [],
+    decor: emptyDecor(),       // 当前摆放在缸里的装饰（额外 +2% 吐币加成）
     decorOwned: emptyDecor(),  // 已购买的装饰（收起来后仍保留拥有权，可免费再摆上）
     tank: 'classic',
     tanks: ['classic'],
@@ -325,14 +326,16 @@ function loadState() {
     }
     if (decorRefund > 0) s.coins = Math.min(9999999, s.coins + decorRefund);
     if (Array.isArray(d.fish)) {
-      for (const rawF of d.fish.slice(0, FISH_CAP)) {
+      s.pausedSpecies = SHOP_SPECIES.filter(k => Array.isArray(d.pausedSpecies) && d.pausedSpecies.includes(k));
+      for (const rawF of [...d.fish, ...(d.reserve || [])]) {
+        const resting = d.reserve?.includes(rawF);
         if (!rawF || !SPECIES[rawF.species]) continue;
-        if (rawF.species !== 'mermaid' && s.fish.filter((f) => f.species === rawF.species).length >= SPECIES_CAP) continue;
+        if (!resting && rawF.species !== 'mermaid' && s.fish.filter((f) => f.species === rawF.species).length >= SPECIES_CAP) continue;
         const xp = sanitizeInt(rawF.xp, 0, 999, 0);
         // 旧存档没有 sinceFed：给新规则一整个 6 小时期限，不在读档瞬间饿死
-        const savedSince = rawF.sinceFed != null ? clamp(Number(rawF.sinceFed) || 0, 0, FEED_SECONDS - 1) : 0;
+        const savedSince = rawF.sinceFed != null ? clamp(Number(rawF.sinceFed) || 0, 0, FEED_SECONDS) : 0;
         const f = addFishTo(s, rawF.species, {
-          uid: typeof rawF.uid === 'string' && rawF.uid && !s.fish.some(f => f.uid === rawF.uid) ? rawF.uid : undefined,
+          uid: typeof rawF.uid === 'string' && rawF.uid && ![...s.fish,...s.reserve].some(f => f.uid === rawF.uid) ? rawF.uid : undefined,
           parents: rawF.parents, genes: rawF.genes, born: rawF.born,
           nickname: typeof rawF.nickname === 'string' && rawF.nickname ? rawF.nickname.slice(0, 10) : undefined,
           xp,
@@ -345,6 +348,7 @@ function loadState() {
           petCooldown: clamp(Number(rawF.petCooldown) || 0, 0, 60),
         });
         if (f) f.level = levelFromXp(xp);
+        if (f && resting) s.reserve.push(s.fish.pop());
       }
     }
     // 空缸是合法状态。跨会话只累计离线秒数和未满一份的余数。
@@ -381,7 +385,14 @@ function snapshot() {
       totalPet: state.totalPet,
       totalCoins: state.totalCoins,
       lastSeen: Date.now(),
-      fish: state.fish.map((f) => ({
+      pausedSpecies: state.pausedSpecies,
+      fish: state.fish.map(savedFish),
+      reserve: state.reserve.map(savedFish),
+  };
+}
+
+function savedFish(f) {
+  return {
         uid: f.uid, genes: f.genes, parents: f.parents, born: f.born,
         species: f.species, nickname: f.nickname, quality: f.quality, xp: f.xp,
         fullness: Math.round(f.fullness * 10) / 10,
@@ -389,7 +400,6 @@ function snapshot() {
         grow: Math.round(f.grow * 10) / 10,
         breedCooldown: Math.round(f.breedCooldown * 10) / 10,
         coinTimer: Math.round(f.coinTimer * 10) / 10, petCooldown: Math.round(f.petCooldown * 10) / 10,
-      })),
   };
 }
 
@@ -525,6 +535,7 @@ function fishInset(f) {
 }
 
 function hitFishAt(x, y) {
+  let closest = null, best = Infinity;
   for (let i = fishOrder.length - 1; i >= 0; i--) {
     const f = fishOrder[i];
     const sp = SP.FISH[f.species];
@@ -533,11 +544,12 @@ function hitFishAt(x, y) {
     const hw = (puff ? 32 : sp.w) * 1.02 * g * (f.dead?1:Math.max(.56,f.yaw??1));
     const hh = (puff ? 32 : sp.h) * 0.92 * g;
     const bob = f.dead ? 0 : fishBob(f) * g;
-    const dx = (x - f.x) / Math.max(8, hw);
-    const dy = (y - (f.y + bob)) / Math.max(9, hh);
-    if (dx * dx + dy * dy <= 1) return f;
+    const dx = (x - f.x) / Math.max(16, hw + 4);
+    const dy = (y - (f.y + bob)) / Math.max(15, hh + 4);
+    const distance = (x-f.x)**2 + (y-f.y-bob)**2;
+    if (dx*dx + dy*dy <= 1 && distance < best) { closest = f; best = distance; }
   }
-  return null;
+  return closest;
 }
 
 function hitTurtleAt(x, y) {
@@ -1244,7 +1256,7 @@ function petFish(f, x, y) {
   }
   spawnSparkles(f.x, f.y - 8, 3, 12);
   let gotCoin = false;
-  if (f.petCooldown <= 0) {
+  if (f.fullness > 0 && f.petCooldown <= 0) {
     f.petCooldown = 35;
     spawnCoin(f.x, f.y - 18, 1);
     gotCoin = true;
@@ -2263,7 +2275,7 @@ function drawTouchInfoCard(f) {
   ctx.fillRect(bx, by, Math.round(bw * pct), 1);
   txt(Math.round(f.fullness) + '%', bx + bw + 10, y + 70, { size: 15, color: '#e4f2f3' });
   // 断粮倒计时
-  txt('断粮倒计时', x + 14, y + 94, { size: 15, color: '#8fb4c0' });
+  txt(left ? '断粮倒计时' : '虚弱·待喂', x + 14, y + 94, { size: 15, color: '#8fb4c0' });
   txt(fmtLeft(left), x + w - 14, y + 94, { size: 15, align: 'right', color: left < 300 ? '#ff8c7a' : left < 1800 ? '#ffd15a' : '#e4f2f3' });
   // 成长进度 / 出售价
   if (!grown) {
@@ -2329,7 +2341,7 @@ function drawHoverCard() {
       ctx.fillStyle = 'rgba(255,255,255,0.3)';
       ctx.fillRect(bx, by, Math.round(bw * pct), 1);
       txt(Math.round(f.fullness) + '%', bx + bw + 5, y + 52, { color: '#e4f2f3' });
-      txt('断粮倒计时', x + 8, y + 68, { color: '#8fb4c0' });
+      txt(left ? '断粮倒计时' : '虚弱·待喂', x + 8, y + 68, { color: '#8fb4c0' });
       txt(fmtLeft(left), x + w - 8, y + 68, { align: 'right', color: left < 300 ? '#ff8c7a' : left < 1800 ? '#ffd15a' : '#e4f2f3' });
       txt('长大后才能出售 / 配对繁殖', x + w / 2, y + 83, { align: 'center', color: '#9fd8ff' });
       return;
@@ -2357,8 +2369,8 @@ function drawHoverCard() {
     ctx.fillStyle = 'rgba(255,255,255,0.3)';
     ctx.fillRect(bx, by, Math.round(bw * pct), 1);
     txt(Math.round(f.fullness) + '%', bx + bw + 5, y + 37, { color: '#e4f2f3' });
-    // 断粮倒计时：归零就饿死
-    txt('断粮倒计时', x + 8, y + 53, { color: '#8fb4c0' });
+    // 断粮倒计时：归零后虚弱
+    txt(left ? '断粮倒计时' : '虚弱·待喂', x + 8, y + 53, { color: '#8fb4c0' });
     txt(fmtLeft(left), x + w - 8, y + 53, { align: 'right', color: left < 300 ? '#ff8c7a' : left < 1800 ? '#ffd15a' : '#e4f2f3' });
     // 出售价（品质越高越值钱）
     txt('出售价', x + 8, y + 67, { color: '#8fb4c0' });
@@ -2376,7 +2388,7 @@ function drawHoverCard() {
 // ------------------------------------------------------------------
 const HELP_ITEMS = [
   '点水面撒鱼食；摸头能摸出金币，开心时鱼会绕鼠标转一圈。',
-  '6 小时没吃到鱼食会饿死，死鱼点一下捞走。',
+  '断粮 6 小时会虚弱停产，投喂即可恢复。',
   '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
   '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
   '掠食鱼会追猎吞小鱼，点它一下能吓停；河豚、水母、美人鱼不可吞。',
@@ -2385,7 +2397,7 @@ const HELP_ITEMS = [
 // 网页分享版：没有托盘 / 拖拽，换成浏览器里成立的说明
 const HELP_ITEMS_WEB = [
   '点水面撒鱼食；摸头能摸出金币，开心时鱼会绕鼠标转一圈。',
-  '6 小时没吃到鱼食会饿死，死鱼点一下捞走。',
+  '断粮 6 小时会虚弱停产，投喂即可恢复。',
   '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
   '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
   '掠食鱼会追猎吞小鱼，点它一下能吓停；河豚、水母、美人鱼不可吞。',
@@ -2699,6 +2711,7 @@ function drawUI() {
 // 交互动作
 // ==================================================================
 function openShop(tab) {
+  management='sell'; previewKey=null; previewMode=false;
   ui.modal = 'shop';
   ui.shopTab = tab || 'fish';
   ui.shopMsg = null;
@@ -2805,6 +2818,14 @@ function requestSell(f) {
 
 function performAction(id) {
   if (!id) return;
+  if (id==='filter') { category=(category+1)%categories.length; return; }
+  if (id==='sort') { sorting=(sorting+1)%sorts.length; return; }
+  if (id==='mode') { previewMode=!previewMode; return; }
+  if (id.startsWith('preview:')) { previewKey=id.slice(8); return; }
+  if (id.startsWith('manage:')) { management=id.slice(7); ui.shopMsg=null; return; }
+  if (id.startsWith('store:') || id.startsWith('return:')) {
+    transferFish(id.slice(id.indexOf(':')+1),id.startsWith('return:')); return;
+  }
   if (id.startsWith('buy:')) { buyFish(id.slice(4)); return; }
   if (id.startsWith('decor:')) { buyDecor(id.slice(6)); return; }
   if (id.startsWith('sell:')) {
@@ -2931,6 +2952,20 @@ function onPointerDown(e) {
     if (button?.id.startsWith('pref:')) preferenceAction(button.id.slice(5));
     return;
   }
+  if (ui.modal==='shop' && previewKey) {
+    const id=topmostHotAt(p.x,p.y)?.id;
+    const key=previewKey;
+    if (id==='breedSwitch') {
+      const list=state.pausedSpecies;
+      if (list.includes(key)) list.splice(list.indexOf(key),1);
+      else list.push(key);
+      markDirty(); saveNow();
+    } else {
+      previewKey=null;
+      if (id==='takeHome') buyFish(key);
+    }
+    return;
+  }
   if (pendingPredator) {
     const hit = topmostHotAt(p.x,p.y);
     const species = pendingPredator;
@@ -3026,6 +3061,7 @@ function bindEvents() {
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (editing) { finishLayout(false); return; }
+    if (previewKey) { previewKey=null; return; }
     if (pendingPredator) { pendingPredator=null; return; }
     if (ui.menu) { ui.menu = null; AUDIO.sfx('close'); }
     else if (ui.modal === 'shop' && ui.sellConfirm) performAction('sell-no');
