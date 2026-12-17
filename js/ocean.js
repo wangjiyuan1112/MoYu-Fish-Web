@@ -177,13 +177,14 @@ function drawBook() {
   const text=(s,x,y,color='#d5e9e8',size=12,align='left')=>txt(s,x,y,{color,size,align,shadow:false});
   const gold='#ffda88', mint='#8fe3cd';
   text('海洋图鉴',55,22,gold,16);
-  ['奇遇','斗鱼','家谱'].forEach((label,i)=>drawTab('book:tab'+i,145+i*79,18,74,label,bookTab===i));
+  ['奇遇','斗鱼','家谱','陪伴'].forEach((label,i)=>drawTab('book:tab'+i,141+i*62,18,58,label,bookTab===i));
   drawTab('modal:close',392,18,32,'×',false);
   function portrait(f,x,y,maxW,maxH){
     const sp=SP.FISH[f.species],scale=Math.min(maxW/sp.w,maxH/sp.h);
     const frame=sp.frames[Math.floor(t*(f.species==='betta'?22:6))%sp.frames.length];
     ctx.drawImage(habitat.paint(frame,f.genes),x-sp.w*scale/2,y-sp.h*scale/2,sp.w*scale,sp.h*scale);
   }
+  if(bookTab===3) return drawCompanions(text,portrait);
   if(bookTab===0) {
     const o=state.ocean;
     text('已遇见 '+o.counts.filter(Boolean).length+' / 7',57,49,mint);

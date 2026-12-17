@@ -135,7 +135,7 @@ function drawSellCard(f, idx, y0) {
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(sp.frames[0], Math.round(x + 4 + (26 - dw) / 2), Math.round(y + 13 + (26 - dh) / 2), dw, dh);
   ctx.restore();
-  txt(f.nickname, x + 33, y + 5, { color: hov ? '#fff5d6' : '#ffe9a8' });
+  txt(f.nickname, x + 33, y + 5, { size: Math.min(13,63/f.nickname.length), color: hov ? '#fff5d6' : '#ffe9a8' });
   txt(`${q.name} Lv.${f.level}`, x + 33, y + 20, { color: q.color, shadow: false });
   if (management !== 'sell') {
     txt(management==='store'?'寄养 →':'← 接回',x+33,y+34,{color:'#9ff0b9'});

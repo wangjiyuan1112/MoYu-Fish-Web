@@ -208,7 +208,8 @@ function addFishTo(s, species, opt = {}) {
     uid: opt.uid || globalThis.crypto?.randomUUID?.() || 'f' + Math.random().toString(36).slice(2) + Date.now().toString(36),
     parents: Array.isArray(opt.parents) ? opt.parents.filter(id => typeof id === 'string').slice(0, 2) : [],
     genes: window.AQHabitat.genes(opt.genes),
-    born: Number.isFinite(opt.born) ? opt.born : Date.now(),
+    born: Number.isFinite(opt.born) && opt.born>0 && opt.born<=Date.now() ? opt.born : Date.now(),
+    ...bondData(opt),
     coverTime: 0,
     species,
     nickname,
@@ -356,7 +357,7 @@ function loadState() {
         const savedSince = rawF.sinceFed != null ? clamp(Number(rawF.sinceFed) || 0, 0, FEED_SECONDS) : 0;
         const f = addFishTo(s, rawF.species, {
           uid: typeof rawF.uid === 'string' && rawF.uid && ![...s.fish,...s.reserve].some(f => f.uid === rawF.uid) ? rawF.uid : undefined,
-          parents: rawF.parents, genes: rawF.genes, born: rawF.born,
+          parents: rawF.parents, genes: rawF.genes, born: rawF.born, ...bondData(rawF),
           nickname: typeof rawF.nickname === 'string' && rawF.nickname ? rawF.nickname.slice(0, 10) : undefined,
           xp,
           sinceFed: savedSince, meals: rawF.meals, overfedDeath: rawF.overfedDeath,
@@ -414,7 +415,7 @@ function snapshot() {
 
 function savedFish(f) {
   return {
-        uid: f.uid, genes: f.genes, parents: f.parents, born: f.born,
+        uid: f.uid, genes: f.genes, parents: f.parents, born: f.born, ...bondData(f),
         species: f.species, nickname: f.nickname, quality: f.quality, xp: f.xp,
         fullness: Math.round(f.fullness * 10) / 10,
         meals: f.meals.slice(), overfedDeath: f.overfedDeath,
@@ -968,6 +969,7 @@ function eatPellet(f, p) {
     addToast(f.nickname + (danger ? ' 已达 140%，再吃一粒会撑死！' : ' 已达 120%，请暂停投喂'), 3.5);
     AUDIO.sfx('deny');
   }
+  if(!p.automatic && !f.belly) interact(f,true);
   // 吃到鱼食很开心：绕着鼠标转一圈
   startJoy(f);
 }
@@ -1289,6 +1291,7 @@ function petFish(f, x, y) {
   f.boost = wasHunting ? 0 : 0.9;
   f.retarget = 0;
   state.totalPet += 1;
+  if(!wasHunting) interact(f,false);
   state.tutorialDone = true;
   for (let i = 0; i < 3; i++) {
     spawnHeart(f.x + rnd(-10, 10), f.y - 14 - i * 3, { size: i === 0 ? 12 : 9 });
@@ -1574,6 +1577,7 @@ function update(dt) {
   updateChest(dt);
   tickOcean(dt);
   updateFeeder(dt);
+  if(pendingDrop && performance.now()-pendingDrop.time>300) flushDrop();
   updatePellets(dt);
   shrimp.update(dt, pellets, t);
   assignFeeders();
@@ -1973,6 +1977,7 @@ function drawFishAll() {
     ctx.restore();
     const topY = cyp - Math.ceil(dh / 2);
     fishTops.set(f, { x: cxp, topY });
+    drawFriend(f,cxp,cyp,dw,dh);
     if (f.level >= 5 && isGrown(f)) drawCrown(cxp, topY - 5);
     if (f.quality === 'epic') {
       ctx.save();
@@ -2202,6 +2207,7 @@ function drawScene() {
   WORLD.drawLighting(ctx, light, t);
   drawNightGlow();
   drawOcean(true);
+  drawKnock();
   drawParticles();
   layoutAndDrawLabels();
   drawFloats();
@@ -2276,7 +2282,7 @@ function drawHintAndToasts() {
   // 新玩家引导提示（第一次投喂/摸鱼后消失；本次会话超过 22 秒也会收起）
   const hudTipShowing = !ui.modal && !ui.menu && HUD_TIPS[ui.hover];
   if (!state.tutorialDone && sessionT < 22 && !toasts.length && !hudTipShowing) {
-    const text = '点水面投喂 · 点小鱼摸摸头';
+    const text = '单击投喂 · 双击召唤 · 摸头增进感情';
     const w = Math.ceil(measureText(text)) + 40;
     const x = Math.round((W - w) / 2);
     const y = 32;
@@ -2340,7 +2346,7 @@ function drawTouchInfoCard(f) {
   ctx.restore();
   panel(x, y, w, h, { fill: '#082334', border: '#04101a', cut: 4, shadow: true });
   pxRect(x + 4, y + 4, w - 8, 34, '#1e5051', 2);
-  txt(f.nickname, x + 12, y + 9, { size: 24, color: '#ffe9a8' });
+  txt(f.nickname, x + 12, y + 9, { size: Math.min(22,110/Math.max(1,f.nickname.length)), color: '#ffe9a8' });
   txt([habitat.describe(f), f.genes.temper, q.name, def.name].filter(Boolean).join('·'), x+w-12,y+16,{size:13,align:'right',color:q.color});
   const grown = isGrown(f);
   txt(grown ? `Lv.${f.level}` : '成长中', x + 14, y + 46, { size: 15, color: grown ? '#ffe36a' : '#9fd8ff' });
@@ -2370,7 +2376,7 @@ function drawTouchInfoCard(f) {
     txt(`+${sellPrice(f)}`, x + w - 64, y + 118, { size: 15, color: '#ffe36a' });
   }
   // 底部提示
-  const hint = def.predator ? '掠食鱼：点它可吓停追猎 · 再点一下摸头 ♥' : '再点一下它：摸摸头 ♥';
+  const hint = '♥ '+bondLabel(f)+' · 陪伴第 '+daysTogether(f.born)+' 天 · 再点摸头';
   txt(hint, x + w / 2, y + h - 26, { size: 15, align: 'center', color: def.predator ? '#ffc2b4' : '#ffd0e2' });
 }
 
@@ -2426,14 +2432,15 @@ function drawHoverCard() {
       txt(Math.round(f.fullness) + '%', bx + bw + 5, y + 52, { color: '#e4f2f3' });
       txt(left ? '断粮倒计时' : '虚弱·待喂', x + 8, y + 68, { color: '#8fb4c0' });
       txt(fmtLeft(left), x + w - 8, y + 68, { align: 'right', color: left < 300 ? '#ff8c7a' : left < 1800 ? '#ffd15a' : '#e4f2f3' });
-      txt('长大后才能出售 / 配对繁殖', x + w / 2, y + 83, { align: 'center', color: '#9fd8ff' });
+      txt('♥ '+bondLabel(f)+' · 陪伴第 '+daysTogether(f.born)+' 天', x + w / 2, y + 83, { align: 'center', color: '#9fd8ff' });
       return;
     }
-    const w = 180, h = 99;
+    const w = 185, h = 116;
     const x = clamp(Math.round(f.x) + 16, 6, W - w - 6);
     const y = clamp(Math.round(f.y) - 102, 34, H - h - 6);
     panel(x, y, w, h, { fill: '#082334', border: '#04101a', cut: 2, shadow: true });
     txt(f.nickname, x + 8, y + 5, { color: '#ffe9a8' });
+    txt('♥ '+bondLabel(f)+' · 陪伴第 '+daysTogether(f.born)+' 天',x+8,y+99,{size:12,color:'#ffb5cf'});
     txt('Lv.'+f.level,x+w-8,y+5,{align:'right',color:'#ffe36a'});
     txt([habitat.describe(f)||'原色',f.genes.temper,'体型 '+Math.round(f.genes.size*100)+'%'].join(' · '),x+8,y+82,{color:'#8cddc5'});
     txt(q.name, x + 8, y + 20, { color: q.color });
@@ -2470,7 +2477,7 @@ function drawHoverCard() {
 // 帮助 / 关于
 // ------------------------------------------------------------------
 const HELP_ITEMS = [
-  '点水面撒鱼食；摸头能摸出金币，开心时鱼会绕鼠标转一圈。',
+  '单击投喂，双击召唤。摸头增进感情，在图鉴里改名。',
   '断粮 6 小时虚弱，同鱼 60 秒吃 4 粒会撑死。',
   '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
   '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
@@ -2479,7 +2486,7 @@ const HELP_ITEMS = [
 ];
 // 网页分享版：没有托盘 / 拖拽，换成浏览器里成立的说明
 const HELP_ITEMS_WEB = [
-  '点水面撒鱼食；摸头能摸出金币，开心时鱼会绕鼠标转一圈。',
+  '单击投喂，双击召唤。摸头增进感情，在图鉴里改名。',
   '断粮 6 小时虚弱，同鱼 60 秒吃 4 粒会撑死。',
   '同种两条成鱼自动配对，孵化后双亲会一起游个心形。',
   '宝宝 1 分钟长大；品质越高售价越高，1% 概率美人鱼。',
@@ -2752,6 +2759,7 @@ function drawMenu() {
 // UI 总入口
 // ------------------------------------------------------------------
 function drawUI() {
+  if(isDesktop)document.body.classList.toggle('panel-open',!!ui.modal || !!editing);
   const prevHot = ui.hot;
   ui.hot = [];
   // 悬停判定使用上一帧的热点（本帧绘制完成后下一帧自动生效）
@@ -2902,6 +2910,7 @@ function requestSell(f) {
 
 function performAction(id) {
   if (!id) return;
+  if (id.startsWith('pal:')) { companionAction(id.slice(4)); return; }
   if (id.startsWith('book:')) { bookAction(id.slice(5)); return; }
   if (id==='filter') { category=(category+1)%categories.length; return; }
   if (id==='sort') { sorting=(sorting+1)%sorts.length; return; }
@@ -2983,7 +2992,7 @@ function onPointerMove(e) {
   lastInput = performance.now();
   const p = toLocal(e);
   if (editing) editing.move(p);
-  mouse.x = p.x; mouse.y = p.y; mouse.inside = true;
+  mouse.x = p.x; mouse.y = p.y; mouse.inside = true; pointerAt=t;
 }
 
 function onPointerLeave() {
@@ -3001,7 +3010,7 @@ function onPointerDown(e) {
     }
     return;
   }
-  mouse.x = p.x; mouse.y = p.y; mouse.inside = true;
+  mouse.x = p.x; mouse.y = p.y; mouse.inside = true; pointerAt=t;
   const isRight = e.button === 2;
   const isLeft = e.button === 0;
   if (!isLeft && !isRight) return;
@@ -3090,6 +3099,8 @@ function onPointerDown(e) {
     p.y < TANK_VIEW.y || p.y >= TANK_VIEW.y + TANK_VIEW.h
   ) return;
 
+  // 第一下落在空水中时，即使鱼恰好游来，也按敲玻璃处理第二下。
+  if(isSecondTap(p)){glassClick(p);return;}
   if (greetDolphin(p)) return;
   // 触屏信息卡：点卡片任意处也算再点一下（摸摸头）
   if (touchMode && ui.tappedFish && state.fish.includes(ui.tappedFish) && !ui.tappedFish.dead && t - ui.tappedAt < 6) {
@@ -3126,8 +3137,8 @@ function onPointerDown(e) {
   if (hitChestAt(p.x, p.y)) { openChest(); return; }
   if (hitTurtleAt(p.x, p.y)) { petTurtle(); return; }
 
-  // 否则就是往水里撒鱼食
-  putFood(p.x, p.y);
+  // 空白处稍候区分单击投喂和双击敲玻璃。
+  glassClick(p);
 }
 
 function onContextMenu(e) {
@@ -3166,6 +3177,7 @@ function bindEvents() {
 // 启动、主循环
 // ==================================================================
 function resetRuntime() {
+  pendingDrop=null; knock=null; pointerAt=-Infinity; companionId=null;
   visit=null;
   breedScan = 0; pendingPredator = null; editing = null;
   pellets = []; fxCoins = []; particles = []; floats = []; toasts = []; fishOrder = [];

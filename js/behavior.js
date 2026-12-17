@@ -189,7 +189,7 @@ function updateFish(f, dt) {
   const grown = isGrown(f);
   let speed = def.speed * (puffed ? 0.5 : 1) * (f.fullness < 25 ? 0.75 : 1) * (f.boost > 0 ? 1.25 : 1) * (grown ? 1 : 0.82);
   if (f.genes.temper === '活泼') speed *= 1.12;
-  let tx = f.x, ty = f.y;
+  let tx = f.x, ty = f.y, dancing = false;
   if (f.coverTime > 0) {
     const refuge = layout.refuge(f);
     f.coverTime = refuge && refuge.distance <= refuge.radius + 5 ? Math.max(0,f.coverTime-dt) : 0;
@@ -351,7 +351,10 @@ function updateFish(f, dt) {
       f.retarget = rnd(2.0, 5.2);
     }
     if (f.scatterUntil > t) speed *= 1.45;
-    else habitat.school(state.fish, f, dt, mouse);
+    else if(companionTarget(f,def)) {
+      dancing = f.bond===100 && knock && f.curiousUntil>t && t-knock.at<5 && !weak && !f.belly;
+      speed *= 1.25;
+    } else habitat.school(state.fish, f, dt, mouse);
     if (weak) speed *= .45;
     tx = f.tx;
     ty = f.ty;
@@ -414,10 +417,15 @@ function updateFish(f, dt) {
   if (dl > 1.55) { dx /= dl; dy /= dl; }
   const stateSeek = f.state === 'seek';
   const gait = SWIM[f.species];
-  const k = 1-Math.exp(-dt*(stateSeek ? 5.6 : f.state === 'wander' && !fleeing ? gait[0] : 2.35));
+  const k = 1-Math.exp(-dt*(dancing ? 14 : stateSeek ? 5.6 : f.state === 'wander' && !fleeing ? gait[0] : 2.35));
   let dvx = dx * speed;
   let dvy = dy * speed;
-  if (f.state === 'wander' && !fleeing) {
+  if (dancing) {
+    // 适度加速靠近敲击位置，再贴着八字曲线游动。保留硬边界和转身动画。
+    const gain=Math.min(10,Math.max(76,def.speed*3)/len);
+    dvx=(tx-f.x)*gain;
+    dvy=(ty-f.y)*gain;
+  } else if (f.state === 'wander' && !fleeing) {
     // 顺势滑行并提前绕开玻璃，近目标缓行。主动觅食、躲避和巡游不受影响。
     const phase=t*def.bobRate+f.phase;
     const [,period,pause,burst,lift] = gait;
@@ -440,7 +448,7 @@ function updateFish(f, dt) {
     }
   }
   // 起伏和冲刺也随消化恢复，保留原有惯性。
-  if (f.state==='wander' && !fleeing && visit?.id===4) {
+  if (!dancing && f.state==='wander' && !fleeing && visit?.id===4) {
     const flow=tideStrength()*clamp((maxX-f.x)/45,0,1);
     dvx += (Math.max(16,def.speed*.95)-dvx)*flow;
     dvy *= 1-.65*flow;

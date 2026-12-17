@@ -1,0 +1,17 @@
+dialog.fish-name {
+  color: #ffe6b0; background: #0a2e40; width: min(295px,90vw);
+  border: 2px solid #d3a763; border-radius: 12px; padding: 16px;
+  font: 14px "Microsoft YaHei",sans-serif; -webkit-app-region: no-drag;
+}
+.fish-name::backdrop { background: #031720a8; }
+.fish-name input {
+  display: block; width: 100%; box-sizing: border-box; padding: 7px;
+  background: #fff5de; border: 1px solid #e4c084; border-radius: 5px;
+  color: #143744; font-size: 16px; margin: 10px 0 14px; user-select: text; -webkit-user-select: text;
+}
+.fish-name div { display: flex; gap: 12px; }
+.fish-name button {
+  cursor: pointer; flex: 1; padding: 7px; font: inherit; border: 0;
+  border-radius: 6px; background: #225367; color: #e5f7ff;
+}
+.fish-name button[type=submit] { background: #ffcf77; color: #422913; }

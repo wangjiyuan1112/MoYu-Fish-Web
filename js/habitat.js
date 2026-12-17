@@ -155,8 +155,6 @@ window.AQHabitat = (() => {
     if (parent) {
       f.tx = parent.x - parent.facing * 27;
       f.ty = parent.y + 14;
-    } else if (f.genes.temper === '亲人' && mouse.inside && mouse.y > 40 && Math.abs(mouse.x - f.x) < 95) {
-      f.tx = mouse.x; f.ty = mouse.y;
     } else if (slot > 0) {
       const dir = Math.sign(leader.tx-leader.x) || leader.facing;
       const def = SPECIES[f.species];
