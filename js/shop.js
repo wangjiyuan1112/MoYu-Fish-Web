@@ -54,7 +54,8 @@ function drawShopCard(idx,key) {
   const cy=y+(def.predator || danger?12:18);
   const phase=(t*def.rate*.147+idx*.37)%1;
   cardGlow(x+22,cy,14,hov);
-  ctx.drawImage(sp.frames[Math.floor(phase*sp.frames.length)],x+22-dw/2,cy-dh/2,dw,dh);
+  if (special) sp.drawPreview(ctx,t,x+22-dw/2,cy-dh/2,dw,dh);
+  else ctx.drawImage(sp.frames[Math.floor(phase*sp.frames.length)],x+22-dw/2,cy-dh/2,dw,dh);
   if(def.predator || danger){
     craft.box(ctx,x+6,y+23,32,11,2,'#79382d');
     txt(danger ? (def.predator?'会捕食':'被捕食') : '掠食',x+22,y+23.5,{size:10,align:'center',color:'#ffe0bc',shadow:false});
@@ -127,7 +128,8 @@ function drawSellCard(f, idx, y0) {
   const dw = Math.round(sp.w * sc), dh = Math.round(sp.h * sc);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(sp.frames[0], Math.round(x + 4 + (26 - dw) / 2), Math.round(y + 13 + (26 - dh) / 2), dw, dh);
+  if (f.species==='betta') sp.drawPreview(ctx,t,x+17-dw/2,y+26-dh/2,dw,dh,f.genes);
+  else ctx.drawImage(sp.frames[0], Math.round(x + 4 + (26 - dw) / 2), Math.round(y + 13 + (26 - dh) / 2), dw, dh);
   ctx.restore();
   txt(f.nickname, x + 33, y + 5, { size: Math.min(13,63/f.nickname.length), color: hov ? '#fff5d6' : '#ffe9a8' });
   txt(`${q.name} Lv.${f.level}`, x + 33, y + 20, { color: q.color, shadow: false });
@@ -258,7 +260,8 @@ function drawShopPortrait(){
   const scale=Math.min(130/sp.w,74/sp.h)*(.88+ease*.12);
   const w=sp.w*scale,h=sp.h*scale;
   cardGlow(x+74,y+42,36,true);
-  ctx.drawImage(sp.frames[Math.floor(t*def.rate*.147*sp.frames.length)%sp.frames.length],
+  if (key==='betta') sp.drawPreview(ctx,t,x+74-w/2,y+42-h/2,w,h);
+  else ctx.drawImage(sp.frames[Math.floor(t*def.rate*.147*sp.frames.length)%sp.frames.length],
     x+74-w/2,y+42-h/2,w,h);
   txt(def.name,x+74,y+81,{size:14,align:'center',color:'#ffe3a3'});
   ctx.restore();

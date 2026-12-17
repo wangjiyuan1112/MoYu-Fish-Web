@@ -13,6 +13,32 @@
     return image.decode();
   }));
 
+  // 界面只缓存每个色系的一张底图，整幅画完再缩放，避免切片间的透明缝隙。
+  const portraits = new Map();
+  const preview = newCanvas(width, height + 16);
+  const brush = preview.getContext('2d');
+  fish.drawPreview = (ctx, time, x, y, dw, dh, genes) => {
+    const strain = genes?.strain || '绯红';
+    if (!portraits.has(strain)) {
+      const base = newCanvas(width, height);
+      const p = base.getContext('2d');
+      p.imageSmoothingQuality = 'high';
+      p.drawImage(images[strain], 0, 0, width, height);
+      portraits.set(strain, base);
+    }
+    const base = portraits.get(strain);
+    const image = genes ? window.AQHabitat.paint(base, genes) : base;
+    const phase = time * PI * .65;
+    brush.clearRect(0, 0, preview.width, preview.height);
+    for (let i = 0; i < width; i += 4) {
+      const tail = smooth(1 - i / 145);
+      const dy = 5 * tail * sin(phase - 3 * tail);
+      const spread = 3 * tail * cos(phase - 4 * tail);
+      brush.drawImage(image, i, 0, 4, height, i, 8 + dy - spread, 4, height + 2 * spread);
+    }
+    ctx.drawImage(preview, x, y - 8 * dh / height, dw, dh * preview.height / height);
+  };
+
   function texture(strain){
     if(textures.has(strain))return textures.get(strain);
     const ctx=newCanvas(580,362).getContext('2d');

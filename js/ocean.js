@@ -203,7 +203,12 @@ function drawBook() {
   drawTab('modal:close',392,18,32,'×',false);
   function portrait(f,x,y,maxW,maxH){
     const sp=SP.FISH[f.species],scale=Math.min(maxW/sp.w,maxH/sp.h);
-    const frame=sp.frames[Math.floor(t*(f.species==='betta'?22:6))%sp.frames.length];
+    if (f.species==='betta') {
+      const w=sp.w*scale, h=sp.h*scale;
+      sp.drawPreview(ctx,t,x-w/2,y-h/2,w,h,f.genes);
+      return;
+    }
+    const frame=sp.frames[Math.floor(t*6)%sp.frames.length];
     ctx.drawImage(habitat.paint(frame,f.genes),x-sp.w*scale/2,y-sp.h*scale/2,sp.w*scale,sp.h*scale);
   }
   if(bookTab===3) return drawCompanions(text,portrait);
