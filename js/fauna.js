@@ -123,7 +123,7 @@ window.AQSprites = (() => {
     eye(81,43,4);
   }
   for(const [id,[w,h]] of Object.entries(sizes)){
-    const fish=FISH[id]={id,w,h};
+    const fish=FISH[id]={id,w,h,head:1,upright:id==='seahorse'||id==='jelly'||id==='mermaid'};
     if(['clown','yellow','blue'].includes(id))continue;
     function frames(puff){
       return cycle.map((bend,i)=>{

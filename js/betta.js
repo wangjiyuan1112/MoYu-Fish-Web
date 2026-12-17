@@ -3,7 +3,7 @@
 (() => {
   const {FISH,newCanvas,clamp}=window.AQSprites;
   const count=96, width=200, height=125;
-  const fish=FISH.betta={id:'betta',w:40,h:25,displayScale:1.54,frames:[]};
+  const fish=FISH.betta={id:'betta',w:40,h:25,displayScale:1.54,head:1,upright:false,frames:[]};
   const files={绯红:'crimson',白金:'platinum',极光:'aurora',
     黑曜:'obsidian',樱花:'sakura',星河:'galaxy'};
   const images={}, textures=new Map();

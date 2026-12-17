@@ -117,24 +117,120 @@ function updatePredation(dt) {
 }
 
 
-function updatePose(f,dt) {
-  if (f.dead) return;
-  const def=SPECIES[f.species];
-  const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
-  const upright=['seahorse','jelly','mermaid'].includes(f.species);
-  f.stroke=((f.stroke ?? 0)+dt*def.rate*(.075*(1-.4*f.belly)+.16*effort))%1;
-  const vertical=clamp(f.vy/def.speed,-1,1);
-  const tilt=vertical*(upright ? .08 : .29)*f.facing;
-  f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
-  const reversing=f.vx*f.facing < -Math.max(2.8,def.speed*.14);
-  f.faceHold=reversing ? f.faceHold+dt : 0;
-  const turning=f.faceHold>.055;
-  f.yaw=clamp((f.yaw??1)+dt*(turning?-5.8:4.7),.29,1);
-  if(turning && f.yaw<=.29){
-    f.facing*=-1;
-    f.faceHold=0;
-    f.pitch*=-1;
+function turnEase(u) {
+  u = clamp(u, 0, 1);
+  return u < .5 ? 4 * u * u * u : 1 - ((-2 * u + 2) ** 3) / 2;
+}
+
+function fishUpright(species) {
+  const sp = typeof SP !== 'undefined' && SP.FISH ? SP.FISH[species] : null;
+  if (sp && typeof sp.upright === 'boolean') return sp.upright;
+  return species === 'seahorse' || species === 'jelly' || species === 'mermaid';
+}
+
+function fishHead(species) {
+  const sp = typeof SP !== 'undefined' && SP.FISH ? SP.FISH[species] : null;
+  return sp && sp.head < 0 ? -1 : 1;
+}
+
+// along：0 是头，1 是尾。线性进度先错开，再做 ease，切面附近走得最快。
+function poseSlice(f, along) {
+  const span = fishUpright(f.species) ? 0 : .24;
+  const u = clamp((f.turn || 0) * (1 + span) - along * span, 0, 1);
+  const theta = turnEase(u) * Math.PI;
+  const cos = Math.cos(theta);
+  const from = f.turnFrom < 0 ? -1 : 1;
+  return { u, theta, cos, scale: from * cos };
+}
+
+function bodyScaleX(f) {
+  if (!(f.turn > 0 && f.turn < 1)) return f.facing < 0 ? -1 : 1;
+  return poseSlice(f, fishUpright(f.species) ? .5 : .42).scale;
+}
+
+function fishNose(f) {
+  if (f && f.turn > 0 && f.turn < 1) {
+    const s = poseSlice(f, 0).scale;
+    if (s < 0) return -1;
+    if (s > 0) return 1;
   }
+  return f && f.facing < 0 ? -1 : 1;
+}
+
+// 只把弧线收回缸内，不把已经贴边的鱼再往里推一截。
+function clampArcY(f, y) {
+  const top = TANK_VIEW.y + 14;
+  const sand = WORLD.sandTop(f.x);
+  const bottom = Math.min(sand - 12, TANK_VIEW.y + TANK_VIEW.h - 14);
+  return clamp(y, Math.min(0, top - f.y), Math.max(0, bottom - f.y));
+}
+
+function settlePose(f, facing) {
+  f.turn = 0;
+  f.facing = facing < 0 ? -1 : 1;
+  f.turnFrom = f.facing;
+  f.yaw = 1;
+  f.bulk = 1;
+  f.shade = 0;
+  f.arcY = 0;
+  f.arcDepth = 0;
+  f.faceHold = 0;
+}
+
+function applyTurnVisuals(f, upright) {
+  const chest = poseSlice(f, upright ? .5 : .42);
+  f.yaw = Math.min(1, Math.abs(chest.cos));
+  if (chest.scale < 0) f.facing = -1;
+  else if (chest.scale > 0) f.facing = 1;
+  const crest = Math.abs(Math.sin(chest.theta));
+  f.bulk = 1 + (upright ? .045 : .068) * crest;
+  const edge = Math.abs(chest.cos);
+  f.shade = edge < .45 ? (1 - edge / .45) * (upright ? .12 : .18) : 0;
+  const bank = f.bank < 0 ? -1 : 1;
+  f.arcDepth = clamp(crest * bank * (upright ? .07 : .14), -.22, .22);
+  f.arcY = clampArcY(f, crest * bank * (upright ? 2.1 : 4.4));
+}
+
+function updatePose(f,dt) {
+  if (f.dead) {
+    f.turn = 0; f.yaw = 1; f.bulk = 1; f.shade = 0; f.arcY = 0; f.arcDepth = 0;
+    return;
+  }
+  const def=SPECIES[f.species];
+  const upright=fishUpright(f.species);
+  const face=f.facing < 0 ? -1 : 1;
+  const reversing=f.vx*face < -Math.max(2.8,def.speed*.14);
+  let started=false;
+  if(!(f.turn>0 && f.turn<1)){
+    f.faceHold=reversing ? (f.faceHold||0)+dt : 0;
+    if(f.faceHold>.055){
+      f.turnFrom=face;
+      f.faceHold=0;
+      f.turn=0;
+      const depth=f.depth||0;
+      f.bank=depth>.55 ? -1 : depth<-.45 ? 1 : (Math.sin((f.phase||0)*2.3)>=0 ? 1 : -1);
+      started=true;
+    }
+  }
+  if(started || (f.turn>0 && f.turn<1)){
+    const from=f.turnFrom<0 ? -1 : 1;
+    const crossed=!started && poseSlice(f,.42).cos<0;
+    const dur=upright ? .5 : .42;
+    if(!started && !reversing && !crossed) f.turn=Math.max(0,f.turn-dt/.26);
+    else f.turn=Math.min(1,(f.turn||0)+dt/dur);
+    if(f.turn>=1) settlePose(f,-from);
+    else if(f.turn<=0) settlePose(f,from);
+    else applyTurnVisuals(f,upright);
+  } else {
+    f.yaw=1; f.bulk=1; f.shade=0; f.arcY=0; f.arcDepth=0;
+  }
+  const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
+  const flick=f.turn>0 && f.turn<1 ? 1.5+.3*Math.pow(1-f.turn,1.35) : 1;
+  f.stroke=((f.stroke ?? 0)+dt*def.rate*(.075*(1-.4*f.belly)+.16*effort)*flick)%1;
+  const vertical=clamp(f.vy/def.speed,-1,1);
+  let tilt=vertical*(upright ? .08 : .29)*(f.facing||1);
+  if(f.turn>0 && f.turn<1) tilt+=Math.sin(turnEase(f.turn)*Math.PI)*(upright ? .045 : .07)*(f.bank||1);
+  f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
 }
 
 
@@ -496,7 +592,7 @@ function updateFish(f, dt) {
     f.coinTimer -= dt;
     if (f.coinTimer <= 0) {
       f.coinTimer = coinInterval(f) * rnd(0.9, 1.12);
-      spawnCoin(f.x + f.facing * rnd(2, 8), f.y - 14, coinValue(f)*(visit?.id===0?2:1));
+      spawnCoin(f.x + fishNose(f) * rnd(2, 8), f.y - 14, coinValue(f)*(visit?.id===0?2:1));
       if (Math.random() < 0.55) spawnBubble(f.x + rnd(-6, 6), f.y - 10, { size: 6, vy: -rnd(16, 26) });
     }
   } else {
@@ -507,7 +603,7 @@ function updateFish(f, dt) {
   f.bubbleTimer -= dt;
   if (f.bubbleTimer <= 0) {
     f.bubbleTimer = rnd(6, 12);
-    spawnBubble(f.x + f.facing * SP.FISH[f.species].w * fishDrawScale(f) * (f.yaw??1), f.y - 6, { size: pick([6, 6, 8]), vy: -rnd(12, 22), wob: rnd(2, 5) });
+    spawnBubble(f.x + fishNose(f) * SP.FISH[f.species].w * fishDrawScale(f) * (f.yaw??1), f.y - 6, { size: pick([6, 6, 8]), vy: -rnd(12, 22), wob: rnd(2, 5) });
   }
 }
 

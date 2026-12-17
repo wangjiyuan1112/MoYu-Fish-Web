@@ -114,7 +114,8 @@ function companionTarget(f,def) {
 }
 function drawFriend(ctx,f,x,y,w,h){
   if(f.bond<100)return;
-  ctx.save();ctx.translate(x-f.facing*w*.31,y-h*.31+Math.sin(t*3+f.phase)*1.3);
+  const nose=typeof fishNose==='function'?fishNose(f):f.facing;
+  ctx.save();ctx.translate(x-nose*w*.31,y-h*.31+Math.sin(t*3+f.phase)*1.3);
   ctx.scale(.75,.75);ctx.fillStyle='#ff8ebc';ctx.strokeStyle='#fff1b6';ctx.lineWidth=1.4;
   ctx.beginPath();ctx.moveTo(0,5);ctx.bezierCurveTo(-11,-2,-4,-9,0,-4);
   ctx.bezierCurveTo(4,-9,11,-2,0,5);ctx.fill();ctx.stroke();ctx.restore();

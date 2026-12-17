@@ -249,6 +249,7 @@ function addFishTo(s, species, opt = {}) {
     state: dead ? 'dead' : 'wander',
     pellet: null,
     faceHold: 0, yaw: 1, pitch: 0, stroke: Math.random(),
+    turn: 0, turnFrom: 1, bank: 1, bulk: 1, shade: 0, arcY: 0, arcDepth: 0,
     coinTimer: opt.coinTimer ?? rnd(6, 12),
     petCooldown: opt.petCooldown ?? rnd(7, 14),
     puffTimer: 0,
@@ -636,12 +637,13 @@ function hitFishAt(x, y) {
     const hw = (puff ? 32 : sp.w) * 1.02 * g * (f.dead?1:Math.max(.56,f.yaw??1));
     const hh = (puff ? 32 : sp.h) * 0.92 * g;
     const bob = f.dead ? 0 : fishBob(f) * g;
+    const py = f.y + bob + (f.dead ? 0 : (f.arcY || 0));
     const dx = (x - f.x) / Math.max(16, hw + 4);
-    const dy = (y - (f.y + bob)) / Math.max(15, hh * (y > f.y + bob ? 1 + .65*f.belly : 1) + 4);
-    const distance = (x-f.x)**2 + (y-f.y-bob)**2;
+    const dy = (y - py) / Math.max(15, hh * (y > py ? 1 + .65*f.belly : 1) + 4);
+    const distance = (x-f.x)**2 + (y-py)**2;
     if (dx*dx + dy*dy > 1 || depthView.blocked(f,x,y)) continue;
     // 优先命中最靠前的可见鱼身，触屏扩大区域仍以最近的鱼为准。
-    if (((x-f.x)/hw)**2 + ((y-f.y-bob)/hh)**2 <= 1 && (!body || waterDepth.order(body,f)<0)) body=f;
+    if (((x-f.x)/hw)**2 + ((y-py)/hh)**2 <= 1 && (!body || waterDepth.order(body,f)<0)) body=f;
     if (distance < best) { closest = f; best = distance; }
   }
   return body || closest;
@@ -660,7 +662,7 @@ function fishBob(f) {
   return Math.sin(t*def.bobRate+f.phase)*def.bobAmp;
 }
 
-// 转向先收窄侧影，再换朝向；接近竖直游动时沿用上一次的方向。
+// 转身用连续转角和头尾错帧，平游仍是整张贴图。
 // ------------------------------------------------------------------
 // 粒子与提示
 // ------------------------------------------------------------------
@@ -1779,7 +1781,7 @@ function fishTopOf(f) {
   const puffed = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
   const dh = (puffed ? 32 : sp.h) * 2 * g;
   const bob = f.dead ? 0 : fishBob(f) * g;
-  return { x: f.x, topY: f.y + bob - Math.ceil(dh / 2) };
+  return { x: f.x, topY: f.y + bob + (f.dead ? 0 : (f.arcY || 0)) - Math.ceil(dh / 2) };
 }
 function flushStatuses() {
   const hungry = [];
@@ -2091,7 +2093,7 @@ function drawLegend(ctx,f,x,y,w,h) {
     const last=trail[trail.length-1];
     const speed=Math.hypot(f.vx,f.vy);
     if(speed>3 && (!last || t-last.born>clamp(2.2/speed,.075,.24))){
-      const tail=-f.facing*w*.4;
+      const tail=-fishNose(f)*w*.4;
       trail.push({x:x+tail*Math.cos(f.pitch||0),y:y+tail*Math.sin(f.pitch||0),
         born:t,angle:t*13+f.phase});
     }
@@ -2122,6 +2124,116 @@ function drawLegend(ctx,f,x,y,w,h) {
   ctx.restore();
 }
 
+// 节能模式只保留连续转角。平游和直立生物不切片。
+function fishSliceCount(f) {
+  if (lowPower || !f || f.dead || !(f.turn > 0 && f.turn < 1) || fishUpright(f.species)) return 0;
+  return 5;
+}
+
+let shadeCanvas, shadePen, turnCanvas, turnPen;
+
+function shadeFishSource(image, sx, sy, sw, sh, f) {
+  const amount = f.shade || 0;
+  if (amount < .025 || sw < 1 || sh < 1) return { image, sx, sy, sw, sh };
+  if (!shadeCanvas) {
+    shadeCanvas = document.createElement('canvas');
+    shadePen = shadeCanvas.getContext('2d');
+  }
+  if (shadeCanvas.width < sw || shadeCanvas.height < sh) {
+    shadeCanvas.width = Math.max(shadeCanvas.width, sw, 8);
+    shadeCanvas.height = Math.max(shadeCanvas.height, sh, 8);
+    shadePen = shadeCanvas.getContext('2d');
+  }
+  const pen = shadePen;
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.clearRect(0, 0, sw, sh);
+  pen.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+  pen.save();
+  pen.globalCompositeOperation = 'source-atop';
+  pen.globalAlpha = Math.min(.2, amount);
+  pen.fillStyle = (f.bank || 1) < 0 ? 'rgba(8,22,40,0.92)' : 'rgba(255,250,232,0.95)';
+  pen.fillRect(0, 0, sw, sh);
+  pen.restore();
+  return { image: shadeCanvas, sx: 0, sy: 0, sw, sh };
+}
+
+function sliceSource(sx, sw, n, s) {
+  const x0 = Math.floor(sx + s * sw / n);
+  const x1 = s === n - 1 ? Math.floor(sx + sw) : Math.floor(sx + (s + 1) * sw / n);
+  const left = Math.max(sx, x0 - (s > 0 ? 1 : 0));
+  const right = Math.min(sx + sw, x1 + (s < n - 1 ? 1 : 0));
+  return { x: left, w: Math.max(1, right - left) };
+}
+
+// 头到尾共用一条折线。相邻切片在同一关节点相接，再重叠大约 0.75 逻辑像素，避免白缝。
+function drawFishChain(ctx, image, sx, sy, sw, sh, dw, dh, f) {
+  const n = fishSliceCount(f);
+  const g = Math.max(.18, fishDrawScale(f));
+  const bulk = f.bulk || 1;
+  const res = Math.max(1, Math.abs(canvasScale) * g);
+  const overlap = Math.max(1, Math.round(Math.abs(canvasScale) * .75)) / res;
+  const margin = Math.ceil((dh * .42 + overlap * 4) * res) + 4;
+  const bw = Math.ceil((dw + overlap * 4) * res) + margin * 2;
+  const bh = Math.ceil(dh * bulk * res) + margin * 2;
+  if (!turnCanvas) {
+    turnCanvas = document.createElement('canvas');
+    turnPen = turnCanvas.getContext('2d');
+  }
+  if (turnCanvas.width < bw || turnCanvas.height < bh) {
+    turnCanvas.width = Math.max(turnCanvas.width, bw, 8);
+    turnCanvas.height = Math.max(turnCanvas.height, bh, 8);
+    turnPen = turnCanvas.getContext('2d');
+  }
+  const pen = turnPen;
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.clearRect(0, 0, bw, bh);
+  pen.imageSmoothingEnabled = true;
+  const headRight = fishHead(f.species) > 0;
+  const crest = Math.sin(turnEase(f.turn) * Math.PI);
+  const bank = (f.bank || 1) < 0 ? -1 : 1;
+  const bend = (along) => bank * crest * dh * (.06 * Math.sin(along * Math.PI) - .018 * (1 - along));
+  // 位置共用躯干朝向，避免某一段先折回去把身子撕开。宽窄仍按头到尾错开。
+  const sign = poseSlice(f, .42).scale < 0 ? -1 : 1;
+  const joints = [];
+  let cursor = 0;
+  for (let i = 0; i <= n; i++) {
+    const along = headRight ? 1 - i / n : i / n;
+    if (i > 0) {
+      const mid = headRight ? 1 - (i - .5) / n : (i - .5) / n;
+      cursor += sign * dw / n * Math.abs(poseSlice(f, mid).cos);
+    }
+    joints.push({ x: cursor, y: bend(along) });
+  }
+  const ox = (joints[0].x + joints[n].x) / 2;
+  const oy = joints[Math.floor(n / 2)].y;
+  for (const joint of joints) { joint.x -= ox; joint.y -= oy; }
+  for (let s = 0; s < n; s++) {
+    const a = joints[s], b = joints[s + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dir = dx < 0 ? -1 : 1;
+    const len = Math.abs(dx);
+    const k = len < .15 ? 0 : dy / dx;
+    const src = sliceSource(sx, sw, n, s);
+    pen.setTransform(res * dir, res * bulk * k * dir, 0, res * bulk, res * a.x + bw / 2, res * bulk * a.y + bh / 2);
+    pen.drawImage(image, src.x, sy, src.w, sh, -overlap, -dh / 2 - overlap * .5, Math.max(len, .01) + overlap * 2, dh + overlap);
+  }
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(turnCanvas, 0, 0, bw, bh, -bw / (2 * res), -bh / (2 * res), bw / res, bh / res);
+}
+
+function presentFish(ctx, image, sx, sy, sw, sh, dw, dh, f) {
+  const src = shadeFishSource(image, sx, sy, sw, sh, f);
+  if (!fishSliceCount(f)) {
+    ctx.save();
+    ctx.scale(bodyScaleX(f), f.bulk || 1);
+    ctx.drawImage(src.image, src.sx, src.sy, src.sw, src.sh, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+    return;
+  }
+  drawFishChain(ctx, src.image, src.sx, src.sy, src.sw, src.sh, dw, dh, f);
+}
+
 // 在鱼自身的坐标系内鼓起下腹，保留背、眼和尾鳍的原始动画。
 // 复用一张小画布，整数切片避免转身、缩放时出现缝隙。
 let bellyBuffer;
@@ -2131,8 +2243,9 @@ function drawFedFish(ctx, frame, f, w, h, puffed) {
   const c = bellyBuffer;
   if (c.width !== 144) c.width = c.height = 144;
   const pen = c.getContext('2d');
+  pen.setTransform(1, 0, 0, 1, 0, 0);
   pen.clearRect(0,0,144,144);
-  const upright = f.species==='seahorse' || f.species==='mermaid' || f.species==='jelly';
+  const upright = fishUpright(f.species);
   const center = upright ? (f.species==='jelly' ? .32 : .50) : f.species==='betta' ? .68 : .56;
   const radius = upright ? .21 : f.species==='betta' ? .18 : .31;
   const depth = f.belly * (puffed ? .19 : upright ? .24 : .42);
@@ -2147,8 +2260,8 @@ function drawFedFish(ctx, frame, f, w, h, puffed) {
       pen.drawImage(frame,i*fw/side,fh*.45,fw/side,fh*.55,i,43,1,side-43+bulge);
     }
   }
-  if (upright) ctx.drawImage(c,0,0,144,side,-w*.75,-h/2,w*1.5,h);
-  else ctx.drawImage(c,0,0,side,144,-w/2,-h/2,w,h*1.5);
+  if (upright) presentFish(ctx, c, 0, 0, 144, side, w * 1.5, h, f);
+  else presentFish(ctx, c, 0, 0, side, 144, w, h * 1.5, f);
 }
 
 function drawFishAll() {
@@ -2168,7 +2281,7 @@ function drawFishAll() {
     const dw = sw * 2 * g, dh = sh * 2 * g;
     const bob = f.dead ? 0 : fishBob(f) * g;
     const cxp = f.x;
-    const cyp = f.y + bob;
+    const cyp = f.y + bob + (f.dead ? 0 : (f.arcY || 0));
 
     if (f.dead) {
       // 死鱼：肚皮朝上、颜色发灰发淡，靠近水面随水轻漂
@@ -2200,11 +2313,13 @@ function drawFishAll() {
         ctx.filter = 'saturate(' + (1+.19*f.depth) + ') contrast(' + (1+.08*f.depth) + ') brightness(' + (1+.055*f.depth) + ')';
       }
       ctx.translate(cxp, cyp);
-      ctx.rotate(f.pitch||0);
-      ctx.scale(f.facing*g*(f.yaw??1),g);
+      const uprightRoll = fishUpright(f.species) && f.turn > 0 && f.turn < 1
+        ? Math.sin(turnEase(f.turn) * Math.PI) * .11 * (f.bank || 1) : 0;
+      ctx.rotate((f.pitch || 0) + uprightRoll);
+      ctx.scale(g, g);
       const baseDw = sw * 2, baseDh = sh * 2;
-      if (f.belly > 0) drawFedFish(ctx, image,f,baseDw,baseDh,puffed);
-      else ctx.drawImage(image, -baseDw/2, -baseDh/2, baseDw, baseDh);
+      if (f.belly > 0) drawFedFish(ctx, image, f, baseDw, baseDh, puffed);
+      else presentFish(ctx, image, 0, 0, image.width, image.height, baseDw, baseDh, f);
       ctx.restore();
       drawFriend(ctx,f,cxp,cyp,dw,dh);
       if (f.level >= 5 && isGrown(f)) drawCrown(ctx,cxp, topY - 5);
@@ -2291,7 +2406,7 @@ function drawFishGlow(ctx,f,cx,cy) {
   } else if (f.species === 'lantern') {
     // 灯笼鱼：头顶暖黄小灯笼
     const base = fishDrawScale(f) / scale;
-    const lx = cx + f.facing * 7 * base, ly = cy - 14 * base;
+    const lx = cx + fishNose(f) * 7 * base, ly = cy - 14 * base;
     const r = 22 + Math.sin(t * 2.4 + f.phase) * 3;
     const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, r);
     g.addColorStop(0, `rgba(255,224,130,${0.42 * n})`);

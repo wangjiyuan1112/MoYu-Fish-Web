@@ -38,12 +38,22 @@ const waterDepth = (() => {
     }
     f.depth += (goal - f.depth) * (1 - Math.exp(-dt * response));
   }
-  const z = f => f.dead ? 2 : f.depth;
+  // 转身兜弯只叠加在显示深度上，不改巡游路线。
+  function viewDepth(f) {
+    if (!f || f.dead) return 0;
+    const v = (f.depth || 0) + (f.arcDepth || 0);
+    return v < -1 ? -1 : v > 1 ? 1 : v;
+  }
+  const z = f => f.dead ? 2 : viewDepth(f);
   const order = (a,b) => z(a) - z(b) || a.y - b.y;
-  const scale = f => f.dead ? 1 : 1 + f.depth * (f.depth < 0 ? .30 : .19);
+  const scale = f => {
+    if (f.dead) return 1;
+    const d = viewDepth(f);
+    return 1 + d * (d < 0 ? .30 : .19);
+  };
   // 让遮挡在一小段深度内渐入，慢游穿越分界时不会整条鱼突然消失。
-  const behind = f => f.dead ? 0 : smooth((-f.depth - .26) / .32);
-  const inFront = f => f.dead ? 1 : smooth((f.depth - .32) / .38);
+  const behind = f => f.dead ? 0 : smooth((-viewDepth(f) - .26) / .32);
+  const inFront = f => f.dead ? 1 : smooth((viewDepth(f) - .32) / .38);
 
   function create(ctx, world, layout) {
     const {width, height} = ctx.canvas;
@@ -93,7 +103,8 @@ const waterDepth = (() => {
     // 同一分辨率只用一张临时画布。不缩放原图，避免远景的透明鳍缘二次采样。
     function frame(source, f, night, time) {
       const beam = world.sunlightAt(f.x,f.y,time)*(1-night);
-      if (f.dead || (beam < .02 && f.depth >= -.01)) return source;
+      const depth = viewDepth(f);
+      if (f.dead || (beam < .02 && depth >= -.01)) return source;
       const {width:w,height:h} = source;
       const key = w + 'x' + h;
       if (!tints.has(key)) tints.set(key,window.AQSprites.newCanvas(w,h).getContext('2d'));
@@ -102,7 +113,7 @@ const waterDepth = (() => {
       pen.drawImage(source,0,0);
       pen.save();
       pen.globalCompositeOperation = 'source-atop';
-      pen.globalAlpha = Math.max(0,-f.depth);
+      pen.globalAlpha = Math.max(0,-depth);
       const haze = pen.createLinearGradient(0,0,0,h);
       haze.addColorStop(0,'rgba(94,'+Math.round(206-89*night)+','+Math.round(244-77*night)+',.30)');
       haze.addColorStop(1,'rgba(13,'+Math.round(97-44*night)+','+Math.round(165-51*night)+',.38)');
