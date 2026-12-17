@@ -2,13 +2,7 @@
 'use strict';
 window.AQHabitat = (() => {
   const colors = { 原色: '', 白化: '#fbebe6', 黄金: '#ffbd24', 夜蓝: '#344396', 星辉: '#52ffe3' };
-  // 身体、尾鳍、鳍缘。绯红保留原画。
   const strains = ['绯红','白金','极光','黑曜','樱花','星河'];
-  const palettes = {
-    白金:['#fff8ec','#edc771','#fff8cc'], 极光:['#6c51cf','#255ada','#4afac5'],
-    黑曜:['#17152b','#24182d','#d12d43'], 樱花:['#fff2f0','#f77fae','#ffeded'],
-    星河:['#112467','#111947','#809aff'],
-  };
   const tempers = ['温和', '活泼', '胆小', '亲人'];
   const patterns = ['素色', '斑点', '条纹'];
   const choose = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -59,8 +53,8 @@ window.AQHabitat = (() => {
     pixels = 0;
   }
   function paint(frame, g) {
-    const palette = palettes[g.strain];
-    if (!palette && g.color === '原色' && g.pattern === '素色') return frame;
+    const variant = frame.drawStrain && g.strain !== strains[0] && strains.includes(g.strain);
+    if (!variant && g.color === '原色' && g.pattern === '素色') return frame;
     if (!cache.has(frame)) cache.set(frame, new Map());
     const variants = cache.get(frame), key = g.strain + g.color + g.pattern;
     if (variants.has(key)) {
@@ -71,42 +65,13 @@ window.AQHabitat = (() => {
     const c = document.createElement('canvas');
     c.width = frame.width; c.height = frame.height;
     const p = c.getContext('2d');
-    p.drawImage(frame, 0, 0);
+    // 斗鱼用对应色系绘制完整鳍膜、鳞片和眼睛，遗传花纹仍叠在原画上。
+    if (variant) frame.drawStrain(p,g.strain);
+    else p.drawImage(frame, 0, 0);
     p.globalCompositeOperation = 'source-atop';
-    if (palette) {
-      const [body,tail,edge]=palette, w=c.width, h=c.height;
-      const tint=p.createLinearGradient(0,0,w,0);
-      for(const [stop,col] of [[0,edge],[.14,tail],[.47,tail],[.72,body],[1,body]]) tint.addColorStop(stop,col);
-      p.fillStyle=tint; p.globalAlpha=g.strain==='黑曜'?.84:.72;
-      p.fillRect(0,0,w*.85,h);
-      p.fillRect(w*.85,0,w*.15,h*.34);p.fillRect(w*.85,h*.56,w*.15,h*.44);
-      p.strokeStyle=edge; p.lineWidth=w*.007; p.globalAlpha=.85;
-      for(let i=-4;i<=4;i++){
-        if(g.strain==='星河') {
-          const glow=p.createLinearGradient(0,0,w*.54,0);
-          const pos=.5+.46*Math.sin((frame.finPhase||0)+i*.55);
-          glow.addColorStop(0,'#324799');glow.addColorStop(pos,'#b3faff');glow.addColorStop(1,'#655eda');
-          p.strokeStyle=glow;
-        }
-        p.beginPath();p.moveTo(w*.54,h*.52);
-        p.quadraticCurveTo(w*.3,h*(.48+i*.035),w*.06,h*(.5+i*.115));p.stroke();
-      }
-      if(g.strain==='星河'){
-        p.fillStyle='#f1ffff';
-        for(let i=0;i<62;i++){
-          p.globalAlpha=.64+.35*Math.cos((frame.finPhase||0)+i);
-          p.beginPath();p.arc(w*((i*47)%83)/100,h*((i*29)%97)/100,w*(i%4?.004:.008),0,Math.PI*2);p.fill();
-        }
-      }
-      if(g.strain==='樱花'){
-        p.globalCompositeOperation='destination-out';p.globalAlpha=.34;p.fillRect(0,0,w*.47,h);
-        p.globalCompositeOperation='source-atop';
-      }
-      p.globalAlpha=1;
-    }
     if (colors[g.color]) {
       p.fillStyle = colors[g.color];
-      p.globalAlpha = palette ? .23 : .54;
+      p.globalAlpha = variant ? .23 : .54;
       p.fillRect(0, 0, c.width, c.height);
     }
     p.globalAlpha = 0.73;

@@ -3728,7 +3728,7 @@ function testHover(id) {
 }
 
 async function boot() {
-  await WORLD.ready;
+  await Promise.all([WORLD.ready, SP.FISH.betta.ready]);
   api = window.aquarium || null;
   isDesktop = Boolean(api && api.isDesktop);
   if (isDesktop) document.body.classList.add('desktop');
