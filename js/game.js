@@ -30,6 +30,8 @@ let selectedBackup = 0;
 let desktopPrefs = {};
 let activeResize = null;
 let finishResize = null;
+let activeDrag = null;
+let finishDrag = null;
 let scoopTargets = [];
 let pendingPredator = null;
 let lastAutoFeed = new Set();
@@ -70,6 +72,7 @@ let api = null;
 let isDesktop = false;
 let desktopDev = false; // 未打包的 Electron 开发态才默认挂载作弊器
 let desktopOnTop = true; // 桌面端：鱼缸是否显示在桌面最上方（右键菜单可开关，主进程持久化）
+let desktopEdgeSnap = true; // 桌面端：拖动靠近屏幕边缘时自动吸附（右键菜单可开关，主进程持久化）
 let isTest = false;
 let scenario = '';
 
@@ -2994,7 +2997,7 @@ function drawHelp() {
   const tips = [
     ...wrapText('海草能让小鱼藏身，清洁虾会吃残饵。菜单里可以自由造景。', maxW, 12),
     ...wrapText(
-      isDesktop ? '拖边角可缩放；设置里可调透明度、老板键和备份。' : '设置与存档可导入导出。切到后台会暂停养鱼。',
+      isDesktop ? '拖顶栏移动可贴边吸附（按 Alt 自由放）；拖边角缩放。' : '设置与存档可导入导出。切到后台会暂停养鱼。',
       maxW, 12
     ),
   ];
@@ -3086,7 +3089,7 @@ function drawPreferences() {
     button('cycle',(selectedBackup+1)+'/'+backupList.length+' '+(current.event || '')+' '+(current.event?stamp.slice(0,-3):stamp)+' ›',132,183,186);
     button('restore','恢复这份',324,183,104);
   } else label('普通与重要事件备份各保留三份',132,189);
-  label(storageNotice || (isDesktop?'拖四边或四角可自由缩放；老板键 Ctrl+Alt+所选键隐藏/恢复。':'游戏隐藏时暂停计时，点击备份时间可轮换。'),52,223,'#94d9c2');
+  label(storageNotice || (isDesktop?'拖顶栏移动可贴边吸附（按 Alt 自由放），拖边角可缩放。':'游戏隐藏时暂停计时，点击备份时间可轮换。'),52,223,'#94d9c2');
 }
 async function preferenceAction(id) {
   if (id==='close') return closeModal();
@@ -3145,6 +3148,11 @@ function getMenuItems() {
       label: desktopOnTop ? '桌面最上方：开' : '桌面最上方：关',
       accent: desktopOnTop ? '#9ff0b9' : '#a8c0cc',
     });
+    items.push({
+      id: 'menu:edgesnap',
+      label: desktopEdgeSnap ? '吸附边缘：开' : '吸附边缘：关',
+      accent: desktopEdgeSnap ? '#9ff0b9' : '#a8c0cc',
+    });
     items.push({ id: 'menu:clickthrough', label: '鼠标穿透' });
     items.push({ id: 'menu:hide', label: '隐藏到托盘' });
     items.push({ id: 'menu:reset', label: '回到右下角' });
@@ -3156,7 +3164,7 @@ function getMenuItems() {
 
 function menuLayout() {
   const items = getMenuItems();
-  const w = 156, rowH = 20, sepH = 7, pad = 5;
+  const w = 156, rowH = isDesktop ? 19 : 20, sepH = isDesktop ? 6 : 7, pad = 5;
   const header = ui.menu && ui.menu.header && !isDesktop ? 22 : 0;
   let h = pad * 2 + header;
   for (const it of items) h += it.sep ? sepH : rowH;
@@ -3199,8 +3207,8 @@ function drawMenu() {
     }
     const hov = ui.hover === it.id;
     if (hov) {
-      pxRect(L.x + 5, ry, L.w - 10, 19, '#1c4c63', 1);
-      craft.gem(ctx,L.x+10,ry+9,2.5);
+      pxRect(L.x + 5, ry, L.w - 10, L.rowH - 1, '#1c4c63', 1);
+      craft.gem(ctx, L.x + 10, ry + Math.floor((L.rowH - 1) / 2), 2.5);
     }
     txt(it.label, L.x + 17, ry + 3, {
       color: hov ? '#ffffff' : it.danger ? '#ff9d8c' : (it.accent || '#e4f2f3'),
@@ -3336,6 +3344,24 @@ function toggleAlwaysOnTop() {
   AUDIO.sfx('click');
 }
 
+/** 开关「吸附桌面边缘」：拖动靠近屏幕边缘时自动对齐吸附；状态由主进程持久化 */
+function toggleEdgeSnap() {
+  if (!isDesktop) {
+    addToast('边缘吸附仅在桌面版可用', 1.8);
+    return;
+  }
+  const next = !desktopEdgeSnap;
+  desktopEdgeSnap = next;
+  const p = api.setEdgeSnap ? api.setEdgeSnap(next) : null;
+  if (p && p.then) {
+    p.then((v) => {
+      if (typeof v === 'boolean') desktopEdgeSnap = v;
+    }).catch(() => { desktopEdgeSnap = !next; });
+  }
+  addToast(next ? '已开启：拖动靠近桌面边缘自动吸附' : '已关闭：桌面边缘自由摆放', 2.2);
+  AUDIO.sfx('click');
+}
+
 function hideToTray() {
   if (!isDesktop) { addToast('隐藏到托盘仅在桌面版可用', 1.8); return; }
   saveNow();
@@ -3434,6 +3460,7 @@ function performAction(id) {
     case 'menu:help':
     case 'menu:about': openHelp(); break;
     case 'menu:ontop': toggleAlwaysOnTop(); break;
+    case 'menu:edgesnap': toggleEdgeSnap(); break;
     case 'menu:clickthrough': ui.menu = null; enableClickThrough(); break;
     case 'menu:hide': ui.menu = null; hideToTray(); break;
     case 'menu:reset': ui.menu = null; resetPosition(); break;
@@ -3633,6 +3660,89 @@ function syncCanvasResolution(knownWidth) {
   }
 }
 
+function applyDragSnapClasses(info) {
+  if (!isDesktop || typeof document === 'undefined' || !document.body) return;
+  const dragging = Boolean(info && info.dragging);
+  const s = (info && info.snapped) || {};
+  document.body.classList.toggle('snap-left', dragging && Boolean(s.left));
+  document.body.classList.toggle('snap-right', dragging && Boolean(s.right));
+  document.body.classList.toggle('snap-top', dragging && Boolean(s.top));
+  document.body.classList.toggle('snap-bottom', dragging && Boolean(s.bottom));
+}
+
+function bindDragBar() {
+  const el = document.getElementById('dragbar');
+  if (!el) return;
+  finishDrag = (cancel = false) => {
+    if (!activeDrag) return;
+    const cur = activeDrag;
+    activeDrag = null;
+    if (cur.raf) cancelAnimationFrame(cur.raf);
+    try {
+      if (cur.el.hasPointerCapture && cur.el.hasPointerCapture(cur.pointerId)) {
+        cur.el.releasePointerCapture(cur.pointerId);
+      }
+    } catch { /* ignore */ }
+    document.body.classList.remove('dragging', 'snap-left', 'snap-right', 'snap-top', 'snap-bottom');
+    api.dragEnd(Boolean(cancel)).catch(() => {});
+  };
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || ui.modal || editing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    lastInput = performance.now();
+    if (ui.menu) ui.menu = null;
+    if (activeDrag) finishDrag(false);
+    if (e.pointerId != null && el.setPointerCapture) {
+      try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    }
+    activeDrag = { el, pointerId: e.pointerId, raf: 0, altKey: Boolean(e.altKey) };
+    document.body.classList.add('dragging');
+    api.dragStart();
+  });
+
+  el.addEventListener('pointermove', (e) => {
+    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    lastInput = performance.now();
+    activeDrag.altKey = Boolean(e.altKey);
+    if (!activeDrag.raf) {
+      activeDrag.raf = requestAnimationFrame(() => {
+        if (!activeDrag) return;
+        activeDrag.raf = 0;
+        api.dragMove(activeDrag.altKey);
+      });
+    }
+  });
+
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    el.addEventListener(type, (e) => {
+      if (activeDrag && (e.pointerId == null || e.pointerId === activeDrag.pointerId)) {
+        finishDrag(false);
+      }
+    });
+  }
+
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (ui.modal) { closeModal(); return; }
+    if (ui.menu) { ui.menu = null; AUDIO.sfx('close'); return; }
+    const p = toLocal(e);
+    openMenu(p.x - 120, p.y - 10, false);
+  });
+
+  for (const type of ['pointerup', 'pointercancel']) {
+    window.addEventListener(type, (e) => {
+      if (activeDrag && (e.pointerId == null || e.pointerId === activeDrag.pointerId)) {
+        finishDrag(false);
+      }
+    });
+  }
+}
+
 function bindResizeHandles() {
   const box = document.getElementById('resize-handles');
   if (!box) return;
@@ -3717,10 +3827,20 @@ function bindEvents() {
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('contextmenu', onContextMenu);
+  if (isDesktop && api && api.dragStart) bindDragBar();
   if (isDesktop && api && api.resizeStart) bindResizeHandles();
   if (isDesktop) window.addEventListener('resize', () => { if (!activeResize) syncCanvasResolution(); });
   window.addEventListener('keydown', (e) => {
+    if (activeDrag && e.key === 'Alt') {
+      e.preventDefault();
+      if (!activeDrag.altKey) {
+        activeDrag.altKey = true;
+        api.dragMove(true);
+      }
+      return;
+    }
     if (e.key !== 'Escape') return;
+    if (activeDrag && finishDrag) { finishDrag(true); return; }
     if (activeResize && finishResize) { finishResize(true); return; }
     if (editing) { finishLayout(false); return; }
     if (previewKey) { previewKey=null; return; }
@@ -3729,7 +3849,20 @@ function bindEvents() {
     else if (ui.modal === 'shop' && ui.sellConfirm) performAction('sell-no');
     else if (ui.modal) closeModal();
   });
-  window.addEventListener('blur', () => { if (finishResize) finishResize(false); /* 不中断游戏，桌面常驻 */ });
+  window.addEventListener('keyup', (e) => {
+    if (activeDrag && e.key === 'Alt') {
+      e.preventDefault();
+      if (activeDrag.altKey) {
+        activeDrag.altKey = false;
+        api.dragMove(false);
+      }
+    }
+  });
+  window.addEventListener('blur', () => {
+    if (finishResize) finishResize(false);
+    if (finishDrag) finishDrag(false);
+    /* 不中断游戏，桌面常驻 */
+  });
   window.addEventListener('beforeunload', () => { if (editing) editing.cancel(); saveNow(); });
   document.addEventListener('visibilitychange', visibilityChanged);
   if (api?.onVisibility) api.onVisibility(hidden=>{desktopHidden=hidden;visibilityChanged();});
@@ -3895,7 +4028,10 @@ async function boot() {
   isTest = Boolean(info.isTest);
   scenario = info.scenario || '';
   desktopDev = isDesktop && !info.packaged;
-  if (isDesktop) desktopOnTop = info.alwaysOnTop !== false;
+  if (isDesktop) {
+    desktopOnTop = info.alwaysOnTop !== false;
+    desktopEdgeSnap = info.edgeSnap !== false;
+  }
   desktopPrefs = info.preferences || {};
   if (isDesktop) syncCanvasResolution(info.screen && info.screen.width);
   // 浏览器预览参数
@@ -3947,6 +4083,14 @@ async function boot() {
       api.onAlwaysOnTopChanged((enabled) => {
         desktopOnTop = Boolean(enabled);
       });
+    }
+    if (api.onEdgeSnapChanged) {
+      api.onEdgeSnapChanged((enabled) => {
+        desktopEdgeSnap = Boolean(enabled);
+      });
+    }
+    if (api.onDragSnap) {
+      api.onDragSnap(applyDragSnapClasses);
     }
     if (api.onScaleChanged) {
       api.onScaleChanged((info) => {
