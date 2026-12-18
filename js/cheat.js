@@ -489,6 +489,12 @@
         state.fish = state.fish.filter((f) => !f.dead);
         return `已清理 ${n - state.fish.length} 条死鱼`;
       })),
+      makeBtn('清空所有鱼', 'red', () => {
+        const mainCount = state.fish.length;
+        const reserveCount = Array.isArray(state.reserve) ? state.reserve.length : 0;
+        if (!mainCount && !reserveCount) return setStatus('当前已无小鱼可清空');
+        runMutate(() => clearAllFish());
+      }),
     );
 
     const fRow5 = el('div', 'cheat-row');
@@ -543,6 +549,28 @@
     rootEl.append(dockEl, panelEl);
     (document.fullscreenElement || document.body).appendChild(rootEl);
     syncFishForm();
+  }
+
+  function clearAllFish() {
+    const mainCount = state.fish.length;
+    const reserveCount = Array.isArray(state.reserve) ? state.reserve.length : 0;
+    state.fish = [];
+    if (Array.isArray(state.reserve)) state.reserve = [];
+    breedings.length = 0;
+    heartSwims.length = 0;
+    fishOrder.length = 0;
+    scoopTargets.length = 0;
+    lastAutoFeed.clear();
+    ui.hoverFish = null;
+    ui.tappedFish = null;
+    ui.sellConfirm = null;
+    ui.hoverLock = null;
+    companionId = null;
+    pendingPredator = null;
+    if (typeof markDirty === 'function') markDirty();
+    return reserveCount > 0
+      ? `已清空全部鱼（主缸 ${mainCount} 条、寄养 ${reserveCount} 条）`
+      : `已清空主缸全部 ${mainCount} 条鱼`;
   }
 
   function forcePair(mermaid) {
