@@ -27,7 +27,7 @@ window.AQSprites = (() => {
     eel:      [1209,504,1495,583,44,18,1.31],
     sunfish:  [79,637,270,895,42,36,1.48],
     mermaid:  [551,664,841,865,40,29],
-    turtle:   [893,712,1147,849,38,26,1.5]
+    turtle:   [893,712,1147,849,38,26,3]
   };
   const FISH={};
   for(const [id,[,,,,w,h,displayScale=1]] of Object.entries(art)){

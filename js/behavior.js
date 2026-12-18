@@ -194,16 +194,26 @@ function applyTurnVisuals(f, upright) {
   f.arcY = clampArcY(f, crest * bank * (upright ? 2.1 : 4.4));
 }
 
-// 保留导航速度供判向和锁定图集时长，实际横移等鱼头转过镜头再恢复。
-function bettaGlide(f) {
+// 导航可以先换向，鱼身保留切向速度。只有正对镜头的一瞬横移过零。
+function bettaVelocity(f,dt) {
   const turn=f.bettaTurn;
-  if (!turn) {
-    if (f.vx*f.facing<0) return 0;
-    return .72+.28*smoothStep(0,1,1-(f.bettaWake||0));
+  const face=turn?.from ?? f.facing;
+  const speed=Math.abs(f.vx);
+  if (turn) {
+    const front=18/48;
+    if (turn.progress<front) {
+      const coast=Math.cos(Math.PI*.5*turn.progress/front);
+      return face*turn.entry*coast;
+    }
+    const exit=(turn.progress-front)/(1-front);
+    const cruise=Math.max(turn.entry*.65,-face*f.vx);
+    const target=cruise*(.86+.14*smoothStep(0,1,exit));
+    turn.out+=(target-turn.out)*(1-Math.exp(-dt*7));
+    return -face*turn.out*Math.sin(Math.PI*.5*exit);
   }
-  const forward=-turn.from*f.vx;
-  if (forward<=0) return 0;
-  return .72*smoothStep(18/48,1,turn.progress);
+  const target=f.vx*face<0 ? face*Math.min(speed*.45,6) : f.vx;
+  const previous=f.bettaVx ?? target;
+  return previous+(target-previous)*(1-Math.exp(-dt*8));
 }
 
 function updateBettaPose(f,dt,effort,vertical) {
@@ -218,7 +228,8 @@ function updateBettaPose(f,dt,effort,vertical) {
   if (!f.bettaTurn && f.faceHold>.055) {
     // 起转时锁定时长，慢游 2 秒，常速 1.8 秒，冲刺 1.6 秒。
     const duration=effort<1 ? 2-.2*clamp((effort-.2)/.8,0,1) : 1.8-.2*(effort-1);
-    f.bettaTurn={from:f.facing,progress:0,duration};
+    const entry=Math.max(1.5,(f.bettaVx??0)*f.facing);
+    f.bettaTurn={from:f.facing,progress:0,duration,entry,out:entry};
   }
   const turn=f.bettaTurn;
   if(turn){
@@ -226,7 +237,9 @@ function updateBettaPose(f,dt,effort,vertical) {
     f.faceHold=0;
     // 第 19 帧正对镜头。
     f.facing=turn.progress<18/48 ? turn.from : -turn.from;
-    f.yaw=1-.57*Math.sin(Math.PI*turn.progress)**2;
+    const arc=Math.sin(Math.PI*turn.progress)**2;
+    f.yaw=1-.57*arc;
+    f.arcY=clampArcY(f,3.6*arc*(f.bank<0?-1:1));
     // 尾扇在转身末段蓄力，随后用半秒消散余摆。
     f.bettaWake=smoothStep(.68,1,turn.progress);
     if(turn.progress===1)f.bettaTurn=null;
@@ -617,7 +630,8 @@ function updateFish(f, dt) {
   const response=braking ? Math.max(k,1-Math.exp(-dt*4)) : k;
   f.vx += (dvx * mobility - f.vx) * response;
   f.vy += (dvy * mobility - f.vy) * k;
-  f.x += f.vx * dt * (glide ? bettaGlide(f) : 1);
+  if (f.species==='betta') f.bettaVx=glide ? bettaVelocity(f,dt) : f.vx;
+  f.x += (glide ? f.bettaVx : f.vx) * dt;
   f.y += f.vy * dt;
 
   // 硬边界（同样给玻璃壁留出鱼身宽度）

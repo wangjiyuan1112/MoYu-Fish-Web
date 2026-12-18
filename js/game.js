@@ -1458,8 +1458,9 @@ function updateTurtle(dt) {
     if (turtle.timer <= 0) {
       turtle.active = true;
       turtle.dir = Math.random() < 0.5 ? 1 : -1;
-      turtle.x = turtle.dir > 0 ? -48 : W + 48;
-      turtle.y = rnd(60, 82);
+      const margin=SP.FISH.turtle.w*turtleDrawScale()+4;
+      turtle.x = turtle.dir > 0 ? -margin : W + margin;
+      turtle.y = rnd(TANK_VIEW.y+SP.FISH.turtle.h*turtleDrawScale()+6, 88);
       turtle.speed = rnd(13, 17);
       turtle.phase = rnd(0, 6.28);
       turtle.rewarded = false;
@@ -1468,7 +1469,8 @@ function updateTurtle(dt) {
   }
   turtle.x += turtle.dir * turtle.speed * dt;
   turtle.y += Math.sin(t * 0.7 + turtle.phase) * 2.0 * dt;
-  if ((turtle.dir > 0 && turtle.x > W + 52) || (turtle.dir < 0 && turtle.x < -52)) {
+  const margin=SP.FISH.turtle.w*turtleDrawScale()+4;
+  if ((turtle.dir > 0 && turtle.x > W + margin) || (turtle.dir < 0 && turtle.x < -margin)) {
     turtle.active = false;
     turtle.timer = rnd(42, 78);
   }
