@@ -80,13 +80,13 @@
 
   // 逐段积分侧摆角，保持脊柱弧长。转身时头先朝镜头旋转，尾扇最后扫过。
   const yawMax=28*PI/180,rollMax=11*PI/180,gloss=.78;
-  function backbone(phase,turn,cycle){
+  function backbone(phase,turn,cycle,wake){
     let x=0,z=0;
     const center=columns.map(([u],i)=>{
       const tail=clamp((458-u)/400,0,1);
       const delay=.34*clamp((470-u)/400,0,1);
       const angle=PI*smooth((turn-delay)/.66);
-      const swing=(.045+.93*smooth(tail))*sin(phase-tail*5.5);
+      const swing=(.045+.93*smooth(tail))*sin(phase-tail*5.5-wake*tail*tail*.85);
       // 鱼头先朝向玻璃，尾扇稍后跟随。逐段反转偏角，掉头结束时匹配镜像侧游。
       const lead=yawMax*cos(cycle-.7*tail);
       const theta=angle+(swing+lead)*cos(angle);
@@ -144,8 +144,8 @@
       triangle(a[j-1],b[j],a[j],source);
     }
   }
-  function mesh(source,phase,turn,galaxy,cycle){
-    const spine=backbone(phase,turn,cycle);
+  function mesh(source,phase,turn,galaxy,cycle,wake){
+    const spine=backbone(phase,turn,cycle,wake);
     const bank=rollMax*sin(cycle+.6);
     let near,far,upper,lower;
     const fold=sin(turn*PI);
@@ -189,7 +189,7 @@
         for(let j=0;j<=13;j++){
           const t=j/13,v=base+((sign<0?0:362)-base)*t;
           const free=smooth((493-u)/185)*t;
-          const lag=tail*5.8+t*1.85+sign*.74;
+          const lag=tail*5.8+t*1.85+sign*.74+wake*tail*tail*(.85+.35*t);
           const flow=sin(phase-lag),ripple=sin(2*phase-1.7*lag+sign*.6);
           const wave=free*(20*flow+9*ripple);
           const gather=.12+.10*cos(phase-lag+.9)+.24*fold;
@@ -212,7 +212,7 @@
       near=a;far=b;upper=dorsal;lower=anal;
     }
   }
-  function portrait(ctx,phase,strain,turn=0,cycle=PI/2){
+  function portrait(ctx,phase,strain,turn=0,cycle=PI/2,wake=0){
     const source=texture(strain);
     if(!source){
       ctx.drawImage(images[strain],0,0,width,height);
@@ -220,7 +220,7 @@
     }
     pixels.fill(0);
     depth.fill(-Infinity);
-    mesh(source,phase,turn,strain==='星河',cycle);
+    mesh(source,phase,turn,strain==='星河',cycle,wake);
     pen.putImageData(buffer,0,0);
     ctx.imageSmoothingQuality='high';
     ctx.drawImage(surface,0,0,width,height);
@@ -228,7 +228,7 @@
   // 实时斜游与转身图集共享输出画布，变异体色只写到输出，不污染原图。
   const live=newCanvas(width,height);
   const ctx=live.getContext('2d');
-  fish.turnFrame=(stroke,turn,strain,cycle)=>{
+  fish.turnFrame=(stroke,turn,strain,cycle,wake=0)=>{
     used=performance.now();
     ctx.clearRect(0,0,width,height);
     if(!files[strain])strain='绯红';
@@ -238,7 +238,7 @@
       ctx.save();
       if(turn>.5){ctx.translate(width,0);ctx.scale(-1,1);}
       ctx.globalAlpha=1-weight;
-      portrait(ctx,stroke*2*PI,strain,0,cycle);
+      portrait(ctx,stroke*2*PI,strain,0,cycle,smooth(wake));
       ctx.restore();
     }
     if(weight>0){

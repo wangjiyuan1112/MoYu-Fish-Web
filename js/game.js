@@ -2358,7 +2358,7 @@ function drawFishAll() {
     const { sp, puffed, g, sw, sh, dw, dh, cxp, cyp } = spot;
     const idx = f.dead ? 0 : Math.floor((f.stroke||0)*sp.frames.length);
     const frame = !f.dead && f.species==='betta'
-      ? habitat.markings(sp.turnFrame(f.stroke,f.bettaTurn?.progress??0,f.genes.strain,f.bettaCycle??f.phase),
+      ? habitat.markings(sp.turnFrame(f.stroke,f.bettaTurn?.progress??0,f.genes.strain,f.bettaCycle??f.phase,f.bettaWake),
           f.genes,f.genes.strain!=='绯红')
       : habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
 

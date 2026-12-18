@@ -194,6 +194,18 @@ function applyTurnVisuals(f, upright) {
   f.arcY = clampArcY(f, crest * bank * (upright ? 2.1 : 4.4));
 }
 
+// 保留导航速度供判向和锁定图集时长，实际横移等鱼头转过镜头再恢复。
+function bettaGlide(f) {
+  const turn=f.bettaTurn;
+  if (!turn) {
+    if (f.vx*f.facing<0) return 0;
+    return .72+.28*smoothStep(0,1,1-(f.bettaWake||0));
+  }
+  const forward=-turn.from*f.vx;
+  if (forward<=0) return 0;
+  return .72*smoothStep(18/48,1,turn.progress);
+}
+
 function updateBettaPose(f,dt,effort,vertical) {
   // 清除通用 2D 折线转身显示字段，避免叠加 5 段切片与 2D 明暗。
   f.turn = 0; f.bulk = 1; f.shade = 0; f.arcY = 0;
@@ -215,12 +227,17 @@ function updateBettaPose(f,dt,effort,vertical) {
     // 第 19 帧正对镜头。
     f.facing=turn.progress<18/48 ? turn.from : -turn.from;
     f.yaw=1-.57*Math.sin(Math.PI*turn.progress)**2;
+    // 尾扇在转身末段蓄力，随后用半秒消散余摆。
+    f.bettaWake=smoothStep(.68,1,turn.progress);
     if(turn.progress===1)f.bettaTurn=null;
-  }else f.yaw=1;
+  }else {
+    f.yaw=1;
+    f.bettaWake=Math.max(0,(f.bettaWake||0)-dt/.5);
+  }
   // 滑行需要有余波，速度变化先作用到鳍根，避免突然停摆。
   f.bettaDrive ??= effort;
   f.bettaDrive+=(effort-f.bettaDrive)*(1-Math.exp(-dt*5));
-  const rate=.34*(1-.28*f.belly)+.46*f.bettaDrive+(turn ? .16 : 0);
+  const rate=.34*(1-.28*f.belly)+.46*f.bettaDrive+.16*(turn ? smoothStep(0,.4,turn.progress) : f.bettaWake);
   f.stroke=((f.stroke??0)+dt*rate)%1;
   const tilt=vertical*.27*f.facing+.026*Math.sin(2*Math.PI*f.stroke+.5);
   f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
@@ -594,9 +611,13 @@ function updateFish(f, dt) {
     dvx += (Math.max(16,def.speed*.95)-dvx)*flow;
     dvy *= 1-.65*flow;
   }
-  f.vx += (dvx * mobility - f.vx) * k;
+  // 反向目标先收速，再进入转身。特殊表演保持原定轨迹。
+  const glide=f.species==='betta' && !dancing;
+  const braking=glide && !f.bettaTurn && dvx*f.facing<0 && f.vx*f.facing>0;
+  const response=braking ? Math.max(k,1-Math.exp(-dt*4)) : k;
+  f.vx += (dvx * mobility - f.vx) * response;
   f.vy += (dvy * mobility - f.vy) * k;
-  f.x += f.vx * dt;
+  f.x += f.vx * dt * (glide ? bettaGlide(f) : 1);
   f.y += f.vy * dt;
 
   // 硬边界（同样给玻璃壁留出鱼身宽度）
