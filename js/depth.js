@@ -38,13 +38,42 @@ const waterDepth = (() => {
     }
     f.depth += (goal - f.depth) * (1 - Math.exp(-dt * response));
   }
-  // 转身兜弯只叠加在显示深度上，不改巡游路线。
-  function viewDepth(f) {
-    if (!f || f.dead) return 0;
-    const v = (f.depth || 0) + (f.arcDepth || 0);
+  // 巡游水层。造景遮挡、水色和排序都用它，转身不会把鱼从礁石后拽出来。
+  function cruiseDepth(f) {
+    const v = f && f.depth || 0;
     return v < -1 ? -1 : v > 1 ? 1 : v;
   }
-  const z = f => f.dead ? 2 : viewDepth(f);
+  // 转身兜弯只轻轻改变体型，不改巡游路线，也不参加排序。
+  function viewDepth(f) {
+    if (!f || f.dead) return 0;
+    const v = cruiseDepth(f) + (f.arcDepth || 0);
+    return v < -1 ? -1 : v > 1 ? 1 : v;
+  }
+  // 水层差不到 0.05 时保持原来的前后，避免贴在一起的鱼每帧对调。
+  const ORDER_HOLD = .05;
+  function sortDepth(f) {
+    if (!f || f.dead) return 2;
+    const cruise = cruiseDepth(f);
+    if (!Number.isFinite(f.orderDepth) || Math.abs(cruise - f.orderDepth) > 1) return cruise;
+    return f.orderDepth;
+  }
+  function settleOrder(list) {
+    const items = [];
+    for (const f of list) {
+      if (!f || f.dead) continue;
+      const cruise = cruiseDepth(f);
+      if (!Number.isFinite(f.orderDepth) || Math.abs(cruise - f.orderDepth) > 1) f.orderDepth = cruise;
+      items.push(f);
+    }
+    items.sort((a,b) => a.orderDepth - b.orderDepth || a.y - b.y);
+    const cruises = items.map(cruiseDepth);
+    const next = cruises.slice();
+    for (let i = items.length - 2; i >= 0; i--) {
+      if (cruises[i] < cruises[i + 1] + ORDER_HOLD) next[i] = Math.min(cruises[i], next[i + 1] - 1e-4);
+    }
+    for (let i = 0; i < items.length; i++) items[i].orderDepth = next[i];
+  }
+  const z = f => sortDepth(f);
   const order = (a,b) => z(a) - z(b) || a.y - b.y;
   const scale = f => {
     if (f.dead) return 1;
@@ -52,8 +81,8 @@ const waterDepth = (() => {
     return 1 + d * (d < 0 ? .30 : .19);
   };
   // 让遮挡在一小段深度内渐入，慢游穿越分界时不会整条鱼突然消失。
-  const behind = f => f.dead ? 0 : smooth((-viewDepth(f) - .26) / .32);
-  const inFront = f => f.dead ? 1 : smooth((viewDepth(f) - .32) / .38);
+  const behind = f => f.dead ? 0 : smooth((-cruiseDepth(f) - .26) / .32);
+  const inFront = f => f.dead ? 1 : smooth((cruiseDepth(f) - .32) / .38);
 
   function create(ctx, world, layout) {
     const {width, height} = ctx.canvas;
@@ -114,7 +143,7 @@ const waterDepth = (() => {
     // 同一分辨率只用一张临时画布。不缩放原图，避免远景的透明鳍缘二次采样。
     function frame(source, f, night, time, effects=1, emitters=[]) {
       const beam = world.sunlightAt(f.x,f.y,time)*(1-night);
-      const depth = viewDepth(f);
+      const depth = cruiseDepth(f);
       if (f.dead) return source;
       const {width:w,height:h} = source;
       const key = w + 'x' + h;
@@ -199,11 +228,33 @@ const waterDepth = (() => {
     }
 
     // 只在可能被遮挡时合成鱼所在的局部区域，发光、皇冠和鳍使用同一张遮罩。
+    // 品质光晕比鱼身大。遮挡合成用同一块区域，避免刚碰到造景时光晕被裁掉一圈。
+    function paintReach(f) {
+      let reach = 72;
+      if (f && f.quality === 'legendary') reach = 156;
+      else if (f && f.quality === 'epic') reach = 96;
+      const sprites = window.AQSprites && window.AQSprites.FISH;
+      if (!f || f.dead || !sprites || typeof fishDrawScale !== 'function') return reach;
+      const sp = sprites[f.species];
+      if (!sp) return reach;
+      const g = fishDrawScale(f) || 1;
+      const sw = f.species === 'puffer' && f.puffTimer > 0 ? 32 : sp.w;
+      const sh = f.species === 'puffer' && f.puffTimer > 0 ? 32 : sp.h;
+      const dw = sw * 2 * g, dh = sh * 2 * g;
+      reach = Math.max(reach, Math.ceil(Math.max(dw, dh) * .75) + 8);
+      if (f.quality === 'epic') reach = Math.max(reach, Math.ceil(Math.max(dw, dh) * .92) + 6);
+      if (f.quality === 'legendary') {
+        const rx = Math.max(7, dw * Math.max(.55, f.yaw || 1) * .59);
+        const ry = Math.max(5, dh * .63);
+        reach = Math.max(reach, Math.ceil(Math.max(rx, ry) * 1.9) + 20);
+      }
+      return Math.min(reach, 210);
+    }
     function paint(f, draw) {
       const rear = useBack && behind(f), fore = useFront && 1 - inFront(f);
       if (!rear && !fore) { draw(ctx); return; }
       tile ??= layer();
-      const r = f.quality === 'legendary' ? 144 : 60;
+      const r = paintReach(f);
       const x = Math.floor(f.x)-r, y = Math.floor(f.y)-r, d = 2*r;
       tile.clearRect(x,y,d,d);
       tile.save();
@@ -219,5 +270,5 @@ const waterDepth = (() => {
     }
     return {backdrop, scenery, foreground, blocked, frame, paint};
   }
-  return {start, advance, order, scale, create};
+  return {start, advance, order, scale, create, settleOrder};
 })();

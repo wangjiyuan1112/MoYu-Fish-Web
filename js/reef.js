@@ -56,101 +56,7 @@
 
   const sprites = window.AQSprites;
   const {x,y,w,h} = TANK_VIEW;
-  function shape(c,d,color) {
-    const path = new Path2D(d);
-    c.fillStyle = color;
-    c.fill(path);
-  }
-  // 参考图 C 中的侧面轮廓。坐标左朝向，缓存时镜像为游戏的右朝向。
-  const designs = {
-    blue: {
-      size:[108,68], eye:[15,24], hinge:[84,30],
-      tail:[['#ffcf38','M78 29L108 15 106 28 108 42Z'],['#ffe686','M78 29L108 15 98 27Z'],['#ce9b32','M78 29L106 32 108 42Z']],
-      body:[
-        ['#232e41','M0 41L10 19 23 7 38 0 55 3 72 10 88 23 80 29 90 36 73 54 57 60 30 59 5 46Z'],
-        ['#476aca','M0 41L12 18 28 6 47 2 66 8 82 20 63 17 87 37 64 54 38 61 22 57 5 46Z'],
-        ['#394f88','M5 46L29 47 41 38 83 36 67 49 55 55 29 59Z'],
-        ['#24334a','M11 21L22 10 39 7 62 13 88 27 79 31 87 37 46 36 34 32 28 21 24 19 20 30 11 36 18 27Z'],
-        ['#4c67ba','M36 18L40 16 51 19 61 25 59 29 49 30 40 27Z'],
-        ['#8397cf','M0 41L10 19 26 7 39 4 16 18 3 39Z'],
-        ['#354674','M20 54L32 49 40 67 31 63Z'],
-        ['#c5bc53','M41 34L32 38 35 50Z'],
-        ['#bcd6df','M0 41L8 41 3 43Z']
-      ]
-    },
-    yellow: {
-      size:[111,85], eye:[25,39], hinge:[87,45],
-      tail:[['#d6a330','M83 45L110 26 107 45 110 59Z'],['#ffdc4e','M83 45L110 26 103 43Z']],
-      body:[
-        ['#af8624','M13 47L24 24 37 10 60 0 76 3 84 16 89 38 95 44 87 52 81 73 68 84 43 78 25 65Z'],
-        ['#edc340','M22 32L36 11 61 0 75 4 56 11 80 15 89 40 70 31 44 27Z'],
-        ['#ffdf64','M33 15L60 0 70 2 51 10Z'],
-        ['#c49522','M16 52L37 30 62 28 92 45 76 52 61 68 36 70Z'],
-        ['#f8ce39','M0 53L13 49 24 29 37 17 57 15 74 24 89 42 65 39 44 48 26 59 12 56 0 57Z'],
-        ['#ffdf6a','M0 53L13 49 25 28 37 17 60 15 34 25 22 50 12 55Z'],
-        ['#ffea9f','M0 53L15 48 8 54Z'],
-        ['#bf8c21','M31 33L32 47 26 55 17 56 27 50Z'],
-        ['#f7d054','M34 47L49 42 40 51 32 53Z'],
-        ['#dca52e','M26 59L35 62 43 77 32 71Z'],
-        ['#ffe98a','M39 17L58 16 67 20Z']
-      ]
-    },
-    clown: {
-      size:[104,67], eye:[16,24], hinge:[82,40],
-      tail:[['#49372c','M76 38L98 30 104 35 101 54 95 56 78 45Z'],['#d97534','M80 38L96 32 94 53 80 45Z'],['#ffad5d','M80 38L96 32 93 40Z']],
-      body:[
-        ['#46342c','M25 13L42 1 53 4 61 17 75 16 84 26 82 40 74 54 73 61 62 65 52 59 46 52 43 62 36 66 28 62 25 47Z'],
-        ['#a1522c','M0 30L9 19 30 10 49 9 74 24 85 35 82 47 68 55 34 52 10 40Z'],
-        ['#eb8239','M0 30L13 17 36 10 43 6 54 8 70 21 81 34 56 37 38 32 20 36Z'],
-        ['#ffa454','M4 25L16 16 34 12 52 15 28 19Z'],
-        ['#563833','M18 16L30 12 38 29 28 48 18 44 23 30Z'],
-        ['#fff3d9','M20 15L30 12 36 29 25 47 19 44 25 29Z'],
-        ['#c7b899','M25 30L36 29 25 47 19 44Z'],
-        ['#f8ead0','M57 14L69 20 64 35 63 54 49 53 51 32Z'],
-        ['#c8b89e','M51 34L64 37 63 54 49 53Z'],
-        ['#e1cfac','M78 29L86 35 83 48 76 51Z'],
-        ['#c2612c','M29 51L42 53 40 62 33 62Z'],
-        ['#4f332b','M33 34L43 28 50 32 51 43 45 47Z'],
-        ['#b55c34','M30 34L42 29 46 38 42 45 34 42Z'],
-        ['#ff994a','M1 30L14 27 18 33 6 32Z']
-      ]
-    }
-  };
-  for(const [id,design] of Object.entries(designs)){
-    const fish=sprites.FISH[id];
-    const [width,height]=design.size;
-    fish.displayScale=id==='yellow'?1.84:id==='blue'?1.73:1.35;
-    fish.frames=sprites.cycle.map((bend,i)=>{
-      const frame=sprites.newCanvas(fish.w*5,fish.h*5);
-      const ctx=frame.getContext('2d');
-      ctx.translate(frame.width,0);
-      ctx.scale(-frame.width/width,frame.height/height);
-      const [u,v]=design.hinge;
-      ctx.save();
-      ctx.translate(u,v); ctx.rotate(bend*.23);
-      ctx.scale(1-Math.abs(bend)*.12,1); ctx.translate(-u,-v);
-      for(const [color,d] of design.tail) shape(ctx,d,color);
-      ctx.restore();
-      for(const [color,d] of design.body) shape(ctx,d,color);
-      const flap=sprites.cycle[(i+4)%sprites.cycle.length];
-      const finY=id==='blue'?35:id==='clown'?34:46;
-      ctx.save();ctx.translate(38,finY);ctx.rotate(.26*flap);
-      shape(ctx,'M-4 0L13 1 10 7 2 10Z',id==='blue'?'#bed084':id==='clown'?'#ce642f':'#e3ab28');
-      shape(ctx,'M-4 0L13 1 3 4Z','#fff4bb91');
-      ctx.restore();
-      ctx.translate(...design.eye);
-      for(const [r,color] of [[3.9,'#deac65'],[2.85,'#19202a'],[.86,'#fffceb']]){
-        ctx.fillStyle=color;
-        ctx.beginPath(); ctx.arc(r<1?-1:0,r<1?-1:0,r,0,Math.PI*2); ctx.fill();
-      }
-      return frame;
-    });
-  }
-
-  // 按玻璃口宽度校准前景主鱼和贴底鳐鱼的画面占比，图鉴仍使用原始帧尺寸。
-  for (const [id, scale] of Object.entries({betta:2.32, ray:2.08, seahorse:1.22, jelly:1.26, mandarin:1.24})) {
-    sprites.FISH[id].displayScale=scale;
-  }
+  sprites.FISH.betta.displayScale=2.32;
 
   function drawShrimp(ctx,t,nibble,gait){
     ctx.fillStyle='#0d59724a';
@@ -168,14 +74,11 @@
     }
     ctx.translate(0,Math.sin(gait)*.75);
     if(nibble)ctx.rotate(.21+.075*Math.sin(gait));
-    shape(ctx,'M-30 -2L-21 -15 -11 -20 2 -18 22 -28 12 -11 0 -7 -13 -12Z','#b04936');
-    shape(ctx,'M-21 -15L-11 -20 1 -18 22 -28 9 -16 -4 -14Z','#f39165');
-    shape(ctx,'M-25 -10L-21 -15 -18 -10 -22 -7Z M-15 -18L-10 -20 -6 -10 -11 -11Z M-3 -19L2 -18 5 -9 1 -8Z M9 -22L22 -28 15 -20 11 -16Z','#fff0cf');
-    shape(ctx,'M-30 -2L-36 0 -28 -8 -23 -8Z','#d45534');
-    ctx.fillStyle='#231e20';ctx.beginPath();ctx.arc(14,-21,2,0,Math.PI*2);ctx.fill();
+    // 触须和步足分开运动，虾身跟着啄食角度转动。
+    ctx.drawImage(sprites.shrimp,-39,-27,61,22);
     ctx.strokeStyle='#ffebcd';
     for(let i=0;i<3;i++){
-      ctx.beginPath();ctx.moveTo(15,-21);
+      ctx.beginPath();ctx.moveTo(17,-23);
       ctx.quadraticCurveTo(36-i*7,-30-i*21,55-i*6,-19-i*20+5*Math.sin(t*2+i));
       ctx.stroke();
     }
@@ -222,7 +125,7 @@
         '1566 704 1432 728 1396 774 1363 765 1296 811 1527 822 1519 844 1795 876Z'
     }
   ];
-  const ready=Promise.all(scenes.map(s=>{
+  const ready=Promise.all([sprites.ready,...scenes.map(s=>{
     s.picture=new Image();
     s.picture.src=s.file;
     s.clip=new Path2D(s.sand);
@@ -232,7 +135,7 @@
     s.openWater.rect(x,y,w,h);
     s.openWater.addPath(s.rocks);
     return s.picture.decode();
-  }));
+  })]);
 
   const key='moyu-reef-scene';
   const url=new URL(location.href);

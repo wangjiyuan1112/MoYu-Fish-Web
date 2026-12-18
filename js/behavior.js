@@ -189,6 +189,7 @@ function applyTurnVisuals(f, upright) {
   const edge = Math.abs(chest.cos);
   f.shade = edge < .45 ? (1 - edge / .45) * (upright ? .12 : .18) : 0;
   const bank = f.bank < 0 ? -1 : 1;
+  // 只让转身时的体型微微鼓一点。前后排序不读这个值，避免贴身的鱼被兜弯翻到前面。
   f.arcDepth = clamp(crest * bank * (upright ? .07 : .14), -.22, .22);
   f.arcY = clampArcY(f, crest * bank * (upright ? 2.1 : 4.4));
 }

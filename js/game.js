@@ -1698,8 +1698,10 @@ function update(dt) {
     const hunted = state.fish.some(o => o.state === 'hunt' && o.huntTarget === f);
     waterDepth.advance(f,dt,t,ui.tappedFish===f || ui.hoverFish===f,hunted);
     updateFish(f, dt);
+    updateCoverVis(f, dt);
     updatePose(f, dt);
   }
+  waterDepth.settleOrder(state.fish);
   updateBreeding(dt);
   updateHearts(dt);
   updatePredation(dt);
@@ -2269,6 +2271,55 @@ function drawFedFish(ctx, frame, f, w, h, puffed) {
   else presentFish(ctx, c, 0, 0, side, 144, w, h * 1.5, f);
 }
 
+function coverBlend(f) {
+  return Number.isFinite(f.coverVis) ? f.coverVis : (f.coverTime > 0 ? 1 : 0);
+}
+
+// 躲藏时鱼身和品质光一起在约 0.3 秒内淡入淡出，离开草丛不会在一帧里突然点亮。
+function updateCoverVis(f, dt) {
+  if (!f) return;
+  const target = !f.dead && f.coverTime > 0 ? 1 : 0;
+  if (!Number.isFinite(f.coverVis)) f.coverVis = target;
+  const step = Math.max(0, dt) / 0.3;
+  if (f.coverVis < target) f.coverVis = Math.min(target, f.coverVis + step);
+  else if (f.coverVis > target) f.coverVis = Math.max(target, f.coverVis - step);
+}
+
+function qualityGain(f, intensity) {
+  return intensity * (1 - coverBlend(f));
+}
+
+function fishAnchor(f) {
+  const sp = SP.FISH[f.species];
+  const puffed = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
+  const g = fishDrawScale(f);
+  const sw = puffed ? 32 : sp.w;
+  const sh = puffed ? 32 : sp.h;
+  const dw = sw * 2 * g, dh = sh * 2 * g;
+  const bob = f.dead ? 0 : fishBob(f) * g;
+  return { sp, puffed, g, sw, sh, dw, dh, cxp: f.x, cyp: f.y + bob + (f.dead ? 0 : (f.arcY || 0)) };
+}
+
+function drawEpicGlow(ctx, f, x, y, dw, dh, gain, slots) {
+  const radius = Math.max(dw, dh) * .9;
+  const violet = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  violet.addColorStop(0, '#c497ffbb');
+  violet.addColorStop(1, '#9052ff00');
+  ctx.save();
+  ctx.globalAlpha = gain;
+  ctx.fillStyle = violet;
+  ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+  for (let i = 0; i < Math.ceil(slots * (lowPower ? 1 : 3)); i++) {
+    const age = (t * .46 + f.phase + i / 3) % 1;
+    ctx.globalAlpha = gain * Math.sin(age * Math.PI);
+    ctx.fillStyle = '#edcaff';
+    ctx.beginPath();
+    ctx.arc(x + dw * .56 * Math.sin(f.phase + i * 4 + age), y + dh * (.45 - age * 1.25), 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawFishAll() {
   fishOrder = state.fish.slice().sort(waterDepth.order);
   const count=fishOrder.filter(f=>!f.dead && f.quality!=='common').length;
@@ -2278,20 +2329,28 @@ function drawFishAll() {
   for (const o of state.fish) {
     if (!o.dead && o.state === 'hunt' && o.huntTarget) hunted.add(o.huntTarget);
   }
+  // 史诗紫晕和传说底光先铺在全部鱼身下面，并仍按各自水层接受造景遮挡。
+  // 这样前排光晕不会用普通叠加把叠在一起的后排鱼糊成一块。
+  if (intensity > 0) {
+    for (const f of fishOrder) {
+      if (f.dead || (f.quality !== 'epic' && f.quality !== 'legendary')) continue;
+      const gain = qualityGain(f, intensity);
+      if (f.quality === 'legendary' && gain <= .012) goldTrails.delete(f);
+      if (gain <= .012) continue;
+      const spot = fishAnchor(f);
+      depthView.paint(f, ctx => {
+        if (f.quality === 'epic') drawEpicGlow(ctx, f, spot.cxp, spot.cyp, spot.dw, spot.dh, gain, intensity);
+        else drawLegend(ctx, f, spot.cxp, spot.cyp, spot.dw * Math.max(.55, f.yaw ?? 1), spot.dh, gain);
+      });
+    }
+  }
   for (const f of fishOrder) {
-    const sp = SP.FISH[f.species];
+    const spot = fishAnchor(f);
+    const { sp, puffed, g, sw, sh, dw, dh, cxp, cyp } = spot;
     const idx = f.dead ? 0 : Math.floor((f.stroke||0)*sp.frames.length);
-    const puffed = !f.dead && f.species === 'puffer' && f.puffTimer > 0;
     const turn=!f.dead && f.bettaTurn;
     const frame = turn ? habitat.markings(sp.turnFrame(f.stroke,turn.progress,f.genes.strain),
       f.genes,f.genes.strain!=='绯红') : habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
-    const g = fishDrawScale(f);
-    const sw = puffed ? 32 : sp.w;
-    const sh = puffed ? 32 : sp.h;
-    const dw = sw * 2 * g, dh = sh * 2 * g;
-    const bob = f.dead ? 0 : fishBob(f) * g;
-    const cxp = f.x;
-    const cyp = f.y + bob + (f.dead ? 0 : (f.arcY || 0));
 
     if (f.dead) {
       // 死鱼：肚皮朝上、颜色发灰发淡，靠近水面随水轻漂
@@ -2309,30 +2368,12 @@ function drawFishAll() {
     }
 
     const topY = cyp - Math.ceil(dh / 2);
+    const cover = coverBlend(f);
     depthView.paint(f, ctx => {
-      drawFishGlow(ctx,f,cxp,cyp);
-      if(intensity && f.quality==='epic' && !f.coverTime){
-        const radius=Math.max(dw,dh)*.9;
-        const violet=ctx.createRadialGradient(cxp,cyp,0,cxp,cyp,radius);
-        violet.addColorStop(0,'#c497ffbb');violet.addColorStop(1,'#9052ff00');
-        ctx.save();ctx.globalAlpha=intensity;ctx.fillStyle=violet;
-        ctx.fillRect(cxp-radius,cyp-radius,2*radius,2*radius);
-        for(let i=0;i<Math.ceil(intensity*(lowPower?1:3));i++){
-          const age=(t*.46+f.phase+i/3)%1;
-          ctx.globalAlpha=intensity*Math.sin(age*Math.PI);
-          ctx.fillStyle='#edcaff';ctx.beginPath();
-          ctx.arc(cxp+dw*.56*Math.sin(f.phase+i*4+age),cyp+dh*(.45-age*1.25),1.1,0,Math.PI*2);ctx.fill();
-        }
-        ctx.restore();
-      }
-      if (intensity && f.quality === 'legendary') {
-        if (f.coverTime > 0) goldTrails.delete(f);
-        else drawLegend(ctx,f,cxp,cyp,dw*Math.max(.55,f.yaw??1),dh,intensity);
-      }
       ctx.save();
-      ctx.globalAlpha = f.coverTime > 0 ? .38 : 1 + Math.min(0, f.depth) * .09;
+      ctx.globalAlpha = .38 * cover + (1 + Math.min(0, f.depth) * .09) * (1 - cover);
       if (f.genes.color === '星辉') { ctx.shadowColor = '#51ffed'; ctx.shadowBlur = 9; }
-      const image = depthView.frame(frame, f, light.night, t,intensity,emitters);
+      const image = depthView.frame(frame, f, light.night, t, qualityGain(f, intensity), emitters);
       if (f.depth > .01) {
         ctx.filter = 'saturate(' + (1+.19*f.depth) + ') contrast(' + (1+.08*f.depth) + ') brightness(' + (1+.055*f.depth) + ')';
       }
@@ -2390,62 +2431,6 @@ function softAction(f, text, fill, stroke, color) {
     w: Math.max(24, Math.ceil(measureText(text, 11)) + 12), h: 14, priority: 4,
     fill, stroke, color,
   };
-}
-
-function drawFishGlow(ctx,f,cx,cy) {
-  const n = light.night;
-  if (n < .12) return;
-  ctx.save();
-  const scale = waterDepth.scale(f);
-  ctx.translate(cx,cy);
-  ctx.scale(scale,scale);
-  ctx.translate(-cx,-cy);
-  ctx.globalAlpha = Math.min(1,scale);
-  ctx.globalCompositeOperation = 'lighter';
-  if (f.species === 'jelly') {
-    const r = 30 + Math.sin(t * 2 + f.phase) * 4;
-    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
-    g.addColorStop(0, `rgba(255,140,228,${0.26 * n})`);
-    g.addColorStop(0.5, `rgba(200,120,255,${0.1 * n})`);
-    g.addColorStop(1, 'rgba(160,100,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-  } else if (f.species === 'mermaid') {
-    // 美人鱼：金粉色的传说柔光
-    const r = 26 + Math.sin(t * 1.8 + f.phase) * 3;
-    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
-    g.addColorStop(0, `rgba(255,214,150,${0.24 * n})`);
-    g.addColorStop(0.5, `rgba(255,140,200,${0.10 * n})`);
-    g.addColorStop(1, 'rgba(255,120,190,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-  } else if (f.species === 'lantern') {
-    // 灯笼鱼：头顶暖黄小灯笼
-    const base = fishDrawScale(f) / scale;
-    const lx = cx + fishNose(f) * 7 * base, ly = cy - 14 * base;
-    const r = 22 + Math.sin(t * 2.4 + f.phase) * 3;
-    const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, r);
-    g.addColorStop(0, `rgba(255,224,130,${0.42 * n})`);
-    g.addColorStop(0.5, `rgba(255,180,80,${0.14 * n})`);
-    g.addColorStop(1, 'rgba(255,150,50,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
-  } else if (f.species === 'eel') {
-    // 电鳗：青蓝电弧微光
-    const fl = 0.6 + 0.4 * Math.abs(Math.sin(t * 6 + f.phase));
-    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, 26);
-    g.addColorStop(0, `rgba(120,230,255,${0.20 * fl * n})`);
-    g.addColorStop(1, 'rgba(60,170,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, 26, 0, Math.PI * 2); ctx.fill();
-  } else if (f.species === 'mandarin' || f.species === 'seahorse') {
-    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, 18);
-    g.addColorStop(0, `rgba(130,240,255,${0.10 * n})`);
-    g.addColorStop(1, 'rgba(80,200,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
 }
 
 function drawNightGlow() {
