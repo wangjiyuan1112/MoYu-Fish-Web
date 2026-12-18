@@ -144,7 +144,7 @@ function poseSlice(f, along) {
 }
 
 function bodyScaleX(f) {
-  // 斗鱼图集自带完整转向，整段按起始方向镜像。
+  // 斗鱼转向已经在三维网格中完成，投影期间保持起始方向。
   if (f && !f.dead && f.bettaTurn) return f.bettaTurn.from < 0 ? -1 : 1;
   if (!(f.turn > 0 && f.turn < 1)) return f.facing < 0 ? -1 : 1;
   return poseSlice(f, fishUpright(f.species) ? .5 : .42).scale;
@@ -204,16 +204,13 @@ function updateBettaPose(f,dt,effort,vertical) {
   const reversing=f.vx*f.facing < -2.8;
   f.faceHold=reversing ? (f.faceHold||0)+dt : 0;
   if (!f.bettaTurn && f.faceHold>.055) {
-    // 起转时锁定时长，慢游 2 秒，常速 1.8 秒，冲刺 1.6 秒。
-    const duration=effort<1 ? 2-.2*clamp((effort-.2)/.8,0,1) : 1.8-.2*(effort-1);
-    f.bettaTurn={from:f.facing,progress:0,duration};
+    f.bettaTurn={from:f.facing,progress:0,duration:.72-.14*effort};
   }
   const turn=f.bettaTurn;
   if(turn){
     turn.progress=Math.min(1,turn.progress+dt/turn.duration);
     f.faceHold=0;
-    // 第 19 帧正对镜头。
-    f.facing=turn.progress<18/48 ? turn.from : -turn.from;
+    f.facing=turn.progress<.4 ? turn.from : -turn.from;
     f.yaw=1-.57*Math.sin(Math.PI*turn.progress)**2;
     if(turn.progress===1)f.bettaTurn=null;
   }else f.yaw=1;
