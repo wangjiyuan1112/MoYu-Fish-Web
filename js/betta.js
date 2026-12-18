@@ -225,7 +225,7 @@
     ctx.imageSmoothingQuality='high';
     ctx.drawImage(surface,0,0,width,height);
   }
-  // 实时斜游与转身图集共享输出画布，遗传花纹只写到输出，不污染原图。
+  // 实时斜游与转身图集共享输出画布，变异体色只写到输出，不污染原图。
   const live=newCanvas(width,height);
   const ctx=live.getContext('2d');
   fish.turnFrame=(stroke,turn,strain,cycle)=>{

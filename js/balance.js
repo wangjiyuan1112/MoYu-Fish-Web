@@ -90,6 +90,6 @@ const LEVEL_XP = [0, 2, 6, 13, 24];
 const BALANCE = {
   buyThresholds: [.74,.94,.99],
   childThresholds: [.15,.55,.85],
-  mutation: .08, star: .005, resize: .18, pattern: .25, temperament: .25,
+  mutation: .08, star: .005, resize: .18, temperament: .25,
   ownedBonus: .04, decorBonus: .02, levelInterval: .9, saleBase: .55, saleStep: .1,
 };

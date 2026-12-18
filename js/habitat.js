@@ -4,15 +4,14 @@ window.AQHabitat = (() => {
   const colors = { 原色: '', 白化: '#fbebe6', 黄金: '#ffbd24', 夜蓝: '#344396', 星辉: '#52ffe3' };
   const strains = ['绯红','白金','极光','黑曜','樱花','星河'];
   const tempers = ['温和', '活泼', '胆小', '亲人'];
-  const patterns = ['素色', '斑点', '条纹'];
   const choose = arr => arr[Math.floor(Math.random() * arr.length)];
+  // 旧存档可能带有斑点或条纹。这里不读、不写该字段，加载后即为普通体色。
   function genes(g) {
     return {
       strain: strains.includes(g?.strain) ? g.strain : strains[0],
       hidden: strains.includes(g?.hidden) ? g.hidden : (strains.includes(g?.strain) ? g.strain : strains[0]),
       hiddenColor: Object.hasOwn(colors,g?.hiddenColor) ? g.hiddenColor : (Object.hasOwn(colors,g?.color) ? g.color : '原色'),
       color: Object.hasOwn(colors, g?.color) ? g.color : '原色',
-      pattern: patterns.includes(g?.pattern) ? g.pattern : '素色',
       temper: tempers.includes(g?.temper) ? g.temper : '温和',
       size: [0.92, 1, 1.08].includes(g?.size) ? g.size : 1,
     };
@@ -34,16 +33,15 @@ window.AQHabitat = (() => {
       ...(species==='betta' ? lineage(a,b) : {}),
       color: roll < BALANCE.star ? '星辉' : roll < BALANCE.mutation ? choose(['白化','黄金','夜蓝']) : pigment(visible),
       hiddenColor: pigment(latent),
-      pattern: Math.random() < BALANCE.pattern ? choose(patterns.slice(1)) : from('pattern'),
       size: Math.random() < BALANCE.resize ? choose([0.92, 1.08]) : from('size'),
       temper: Math.random() < BALANCE.temperament ? choose(tempers) : from('temper'),
     });
   }
   function describe(f) {
     const g = f.genes;
-    return (f.species==='betta' ? g.strain : '') + (g.color === '原色' ? '' : g.color) + (g.pattern === '素色' ? '' : g.pattern);
+    return (f.species==='betta' ? g.strain : '') + (g.color === '原色' ? '' : g.color);
   }
-  // 变异贴图按实际像素预算淘汰，避免多个品种、花纹同时常驻。
+  // 变异贴图按实际像素预算淘汰，避免多个品种、体色同时常驻。
   let cache = new WeakMap();
   const recent = new Map();
   let pixels = 0;
@@ -54,9 +52,9 @@ window.AQHabitat = (() => {
   }
   function paint(frame, g) {
     const variant = frame.drawStrain && g.strain !== strains[0] && strains.includes(g.strain);
-    if (!variant && g.color === '原色' && g.pattern === '素色') return frame;
+    if (!variant && g.color === '原色') return frame;
     if (!cache.has(frame)) cache.set(frame, new Map());
-    const variants = cache.get(frame), key = g.strain + g.color + g.pattern;
+    const variants = cache.get(frame), key = g.strain + g.color;
     if (variants.has(key)) {
       const hit=variants.get(key), entry=recent.get(hit);
       recent.delete(hit); recent.set(hit,entry);
@@ -65,7 +63,7 @@ window.AQHabitat = (() => {
     const c = document.createElement('canvas');
     c.width = frame.width; c.height = frame.height;
     const p = c.getContext('2d');
-    // 斗鱼用对应色系绘制完整鳍膜、鳞片和眼睛，遗传花纹仍叠在原画上。
+    // 斗鱼用对应色系绘制完整鳍膜、鳞片和眼睛，变异体色仍叠在原画上。
     if (variant) frame.drawStrain(p,g.strain);
     else p.drawImage(frame, 0, 0);
     markings(c,g,variant);
@@ -83,28 +81,13 @@ window.AQHabitat = (() => {
   }
   // 掉头帧每次重绘，不能按画布引用缓存。
   function markings(c,g,variant){
-    if(!colors[g.color] && g.pattern==='素色')return c;
+    if(!colors[g.color])return c;
     const p=c.getContext('2d');
     p.save();
     p.globalCompositeOperation = 'source-atop';
-    if (colors[g.color]) {
-      p.fillStyle = colors[g.color];
-      p.globalAlpha = variant ? .23 : .54;
-      p.fillRect(0, 0, c.width, c.height);
-    }
-    p.globalAlpha = 0.73;
-    p.scale(c.width / 32, c.height / 24);
-    if (g.pattern === '条纹') {
-      p.fillStyle = '#16344f';
-      for (let i = 9; i <= 20; i += 5) {
-        p.beginPath(); p.moveTo(i, 1); p.lineTo(i + 3, 1); p.lineTo(i - 1, 17); p.fill();
-      }
-    } else if (g.pattern === '斑点') {
-      for (const [x, y] of [[8,10],[12,14],[15,8],[18,12],[21,9],[18,16]]) {
-        p.fillStyle = '#173355'; p.fillRect(x - 1, y - 1, 3, 3);
-        p.fillStyle = '#fff7af'; p.fillRect(x, y, 2, 2);
-      }
-    }
+    p.fillStyle = colors[g.color];
+    p.globalAlpha = variant ? .23 : .54;
+    p.fillRect(0, 0, c.width, c.height);
     p.restore();
     return c;
   }
