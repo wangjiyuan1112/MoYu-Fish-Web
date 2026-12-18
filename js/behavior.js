@@ -144,7 +144,7 @@ function poseSlice(f, along) {
 }
 
 function bodyScaleX(f) {
-  // 斗鱼图集自带完整转向，整段按起始方向镜像。
+  // 斗鱼的脊柱已随转弯旋转，整段按起始方向镜像。
   if (f && !f.dead && f.bettaTurn) return f.bettaTurn.from < 0 ? -1 : 1;
   if (!(f.turn > 0 && f.turn < 1)) return f.facing < 0 ? -1 : 1;
   return poseSlice(f, fishUpright(f.species) ? .5 : .42).scale;
@@ -194,13 +194,14 @@ function applyTurnVisuals(f, upright) {
   f.arcY = clampArcY(f, crest * bank * (upright ? 2.1 : 4.4));
 }
 
-// 导航可以先换向，鱼身保留切向速度。只有正对镜头的一瞬横移过零。
+// 横移过零和朝向切换共用同一个转弯进度。
+const BETTA_TURN_FRONT=.375;
 function bettaVelocity(f,dt) {
   const turn=f.bettaTurn;
   const face=turn?.from ?? f.facing;
   const speed=Math.abs(f.vx);
   if (turn) {
-    const front=18/48;
+    const front=BETTA_TURN_FRONT;
     if (turn.progress<front) {
       const coast=Math.cos(Math.PI*.5*turn.progress/front);
       return face*turn.entry*coast;
@@ -235,8 +236,7 @@ function updateBettaPose(f,dt,effort,vertical) {
   if(turn){
     turn.progress=Math.min(1,turn.progress+dt/turn.duration);
     f.faceHold=0;
-    // 第 19 帧正对镜头。
-    f.facing=turn.progress<18/48 ? turn.from : -turn.from;
+    f.facing=turn.progress<BETTA_TURN_FRONT ? turn.from : -turn.from;
     const arc=Math.sin(Math.PI*turn.progress)**2;
     f.yaw=1-.57*arc;
     f.arcY=clampArcY(f,3.6*arc*(f.bank<0?-1:1));
