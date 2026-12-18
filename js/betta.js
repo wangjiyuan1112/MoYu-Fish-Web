@@ -6,11 +6,16 @@
   const fish=FISH.betta={id:'betta',w:40,h:25,displayScale:1.54,head:1,upright:false,frames:[]};
   const files={绯红:'crimson',白金:'platinum',极光:'aurora',
     黑曜:'obsidian',樱花:'sakura',星河:'galaxy'};
-  const images={}, textures=new Map();
-  fish.ready=Promise.all(Object.entries(files).map(([strain,file])=>{
+  const images={}, turns={}, textures=new Map();
+  const turnCount=48, turnCols=8;
+  fish.ready=Promise.all(Object.entries(files).map(async ([strain,file])=>{
     const image=images[strain]=new Image();
+    const atlas=turns[strain]=new Image();
     image.src='betta/'+file+'.png';
-    return image.decode();
+    atlas.src='betta/'+file+'-turn.png';
+    await Promise.all([image.decode(),atlas.decode()]);
+    if(atlas.naturalWidth!==width*turnCols || atlas.naturalHeight!==height*turnCount/turnCols)
+      throw new Error('斗鱼转身图集尺寸不符 '+file);
   }));
 
   // 界面只缓存每个色系的一张底图，整幅画完再缩放，避免切片间的透明缝隙。
@@ -220,13 +225,31 @@
     ctx.imageSmoothingQuality='high';
     ctx.drawImage(surface,0,0,width,height);
   }
-  // 斜游和掉头使用同一套连续姿态，画完当前鱼后复用画布，不累积多维帧缓存。
+  // 实时斜游与转身图集共享输出画布，遗传花纹只写到输出，不污染原图。
   const live=newCanvas(width,height);
   const ctx=live.getContext('2d');
   fish.turnFrame=(stroke,turn,strain,cycle)=>{
     used=performance.now();
     ctx.clearRect(0,0,width,height);
-    portrait(ctx,stroke*2*PI,files[strain]?strain:'绯红',turn,cycle);
+    if(!files[strain])strain='绯红';
+    // 首尾各用四帧衔接此鱼当前的摆尾和斜游相位。镜像末帧衔接反向巡游。
+    const weight=smooth(Math.min(turn,1-turn)*turnCount/4);
+    if(weight<1){
+      ctx.save();
+      if(turn>.5){ctx.translate(width,0);ctx.scale(-1,1);}
+      ctx.globalAlpha=1-weight;
+      portrait(ctx,stroke*2*PI,strain,0,cycle);
+      ctx.restore();
+    }
+    if(weight>0){
+      const index=Math.min(turnCount-1,Math.floor(turn*turnCount));
+      ctx.save();
+      ctx.globalAlpha=weight;
+      if(weight<1)ctx.globalCompositeOperation='lighter';
+      ctx.drawImage(turns[strain],index%turnCols*width,Math.floor(index/turnCols)*height,
+        width,height,0,0,width,height);
+      ctx.restore();
+    }
     return live;
   };
   // 按需生成，未打开商店、未饲养斗鱼时不占帧缓存。
