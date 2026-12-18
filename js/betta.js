@@ -6,11 +6,16 @@
   const fish=FISH.betta={id:'betta',w:40,h:25,displayScale:1.54,head:1,upright:false,frames:[]};
   const files={绯红:'crimson',白金:'platinum',极光:'aurora',
     黑曜:'obsidian',樱花:'sakura',星河:'galaxy'};
-  const images={}, textures=new Map();
-  fish.ready=Promise.all(Object.entries(files).map(([strain,file])=>{
+  const images={}, turns={}, textures=new Map();
+  const turnCount=48, turnCols=8;
+  fish.ready=Promise.all(Object.entries(files).map(async ([strain,file])=>{
     const image=images[strain]=new Image();
+    const atlas=turns[strain]=new Image();
     image.src='betta/'+file+'.png';
-    return image.decode();
+    atlas.src='betta/'+file+'-turn.png';
+    await Promise.all([image.decode(),atlas.decode()]);
+    if(atlas.naturalWidth!==width*turnCols || atlas.naturalHeight!==height*turnCount/turnCols)
+      throw new Error('斗鱼转身图集尺寸不符 '+file);
   }));
 
   // 界面只缓存每个色系的一张底图，整幅画完再缩放，避免切片间的透明缝隙。
@@ -74,14 +79,17 @@
   const pivotIndex=columns.findIndex(c=>c[0]>=300);
 
   // 逐段积分侧摆角，保持脊柱弧长。转身时头先朝镜头旋转，尾扇最后扫过。
-  function backbone(phase,turn){
+  const yawMax=28*PI/180,rollMax=11*PI/180,gloss=.78;
+  function backbone(phase,turn,cycle){
     let x=0,z=0;
     const center=columns.map(([u],i)=>{
       const tail=clamp((458-u)/400,0,1);
       const delay=.34*clamp((470-u)/400,0,1);
       const angle=PI*smooth((turn-delay)/.66);
       const swing=(.045+.93*smooth(tail))*sin(phase-tail*5.5);
-      const theta=angle+swing*cos(angle);
+      // 鱼头先朝向玻璃，尾扇稍后跟随。逐段反转偏角，掉头结束时匹配镜像侧游。
+      const lead=yawMax*cos(cycle-.7*tail);
+      const theta=angle+(swing+lead)*cos(angle);
       const dx=cos(theta),dz=sin(theta);
       const length=i?u-columns[i-1][0]:0;
       x+=length*dx; z+=length*dz;
@@ -99,8 +107,8 @@
   const buffer=pen.createImageData(w,h),pixels=new Uint32Array(buffer.data.buffer);
   const depth=new Float32Array(w*h);
   function vertex(x,y,z,u,v,light){
-    const focus=1/(1-z/1700);
-    return {x:w*.5+x*focus*w/580,y:h*.5+(y-181)*focus*h/362,z,u,v,light};
+    const focus=1/(1-z/940);
+    return {x:w*.5+x*focus*w/650,y:h*.5+(y-181)*focus*h/406,z,u,v,light};
   }
   function triangle(a,b,c,source){
     const x1=b.x-a.x,x2=c.x-a.x,y1=b.y-a.y,y2=c.y-a.y;
@@ -136,8 +144,9 @@
       triangle(a[j-1],b[j],a[j],source);
     }
   }
-  function mesh(source,phase,turn,galaxy){
-    const spine=backbone(phase,turn);
+  function mesh(source,phase,turn,galaxy,cycle){
+    const spine=backbone(phase,turn,cycle);
+    const bank=rollMax*sin(cycle+.6);
     let near,far,upper,lower;
     const fold=sin(turn*PI);
     for(let i=0;i<columns.length;i++){
@@ -145,6 +154,12 @@
       const {x,z,dx,dz,tail,angle}=spine[i];
       const bend=(3+19*tail)*sin(phase-5*tail)*smooth((510-u)/260);
       const mid=(top+bottom)/2;
+      const direction=cos(angle);
+      const roll=bank*(.8+.2*sin(phase-.8*tail))*direction;
+      const sr=sin(roll),cr=cos(roll);
+      const band=Math.exp(-(((u-392-70*sin(cycle+tail*1.1))/79)**2));
+      const diffuse=.08*sin(2*phase+u*.045)-.12*dz*dz;
+      const finLight=.15*Math.tanh(z/60)-.24*dz*dz;
       // 胸鳍从鳃后向外划水，然后收回体侧。鳃盖的开合小于胸鳍根部的转动。
       const stroke=phase*2-(468-u)*.024;
       function skin(side){
@@ -154,10 +169,17 @@
           const v=mid-(bottom-top)*.5*cos(angle);
           const wing=smooth((u-393)/35)*smooth((474-u)/18)*smooth((v-174)/20)*smooth((211-v)/10);
           const lift=wing*(.5+.5*cos(stroke));
-          const thick=side*(radius*sin(angle)+lift*15);
+          const thick=side*(radius*1.24*sin(angle)+lift*15);
           const sweep=lift*13;
-          line.push(vertex(x+dx*sweep-dz*thick,v+bend+wing*8*sin(stroke),
-            z+dx*thick+dz*sweep,u,v,1+wing*.12*sin(stroke)+.05*sin(angle)*sin(phase+tail*8)));
+          const dy=v-mid+wing*8*sin(stroke);
+          const radial=dy*sr+thick*cr;
+          // 椭圆截面的朝光面随侧倾滚动，背部高光沿着脊柱移动。
+          const ny=-cos(angle+side*roll),nz=side*sin(angle+side*roll);
+          const highlight=clamp(-.47*ny+.853*nz*dx-.21*nz*dz*direction,0,1);
+          const spec=(.29+.47*band)*highlight**19;
+          const shade=gloss*(spec-.23*Math.max(0,ny)+diffuse);
+          line.push(vertex(x+dx*sweep-dz*radial,mid+dy*cr-thick*sr+bend,
+            z+dx*radial+dz*sweep,u,v,1+wing*.12*sin(stroke)+.05*sin(angle)*sin(phase+tail*8)+shade));
         }
         return line;
       }
@@ -176,8 +198,11 @@
           const pleat=free*(cos(angle)*(31*flow+12*sin(phase*2+u*.03+v*.046))
             +sin(angle)*(47*sign*flow+25*ripple));
           const sheen=galaxy ? .18*sin(phase*2+v*.14+u*.06) : 0;
-          line.push(vertex(x+wave*dx-pleat*dz,y,z+wave*dz+pleat*dx,
-            u,v,1+free*(.14*cos(phase-lag)+.07*ripple+sheen)-.16*fold*tail));
+          const tilt=roll*(1-.55*t);
+          const radial=pleat*cos(tilt)+(y-mid-bend)*sin(tilt);
+          const light=gloss*(.15*flow*sign+.085*ripple+finLight);
+          line.push(vertex(x+wave*dx-radial*dz,mid+bend+(y-mid-bend)*cos(tilt)-pleat*sin(tilt),
+            z+wave*dz+radial*dx,u,v,1+free*(.14*cos(phase-lag)+.07*ripple+sheen)-.16*fold*tail+light));
         }
         return line;
       }
@@ -187,7 +212,7 @@
       near=a;far=b;upper=dorsal;lower=anal;
     }
   }
-  function portrait(ctx,phase,strain,turn=0){
+  function portrait(ctx,phase,strain,turn=0,cycle=PI/2){
     const source=texture(strain);
     if(!source){
       ctx.drawImage(images[strain],0,0,width,height);
@@ -195,18 +220,37 @@
     }
     pixels.fill(0);
     depth.fill(-Infinity);
-    mesh(source,phase,turn,strain==='星河');
+    mesh(source,phase,turn,strain==='星河',cycle);
     pen.putImageData(buffer,0,0);
     ctx.imageSmoothingQuality='high';
     ctx.drawImage(surface,0,0,width,height);
   }
-  // 掉头由每条鱼自己的速度触发。此画布只供当前绘制使用，不写进常规 96 帧缓存。
-  const turning=newCanvas(width,height);
-  fish.turnFrame=(stroke,turn,strain)=>{
-    const ctx=turning.getContext('2d');
+  // 实时斜游与转身图集共享输出画布，遗传花纹只写到输出，不污染原图。
+  const live=newCanvas(width,height);
+  const ctx=live.getContext('2d');
+  fish.turnFrame=(stroke,turn,strain,cycle)=>{
+    used=performance.now();
     ctx.clearRect(0,0,width,height);
-    portrait(ctx,stroke*2*PI,files[strain]?strain:'绯红',turn);
-    return turning;
+    if(!files[strain])strain='绯红';
+    // 首尾各用四帧衔接此鱼当前的摆尾和斜游相位。镜像末帧衔接反向巡游。
+    const weight=smooth(Math.min(turn,1-turn)*turnCount/4);
+    if(weight<1){
+      ctx.save();
+      if(turn>.5){ctx.translate(width,0);ctx.scale(-1,1);}
+      ctx.globalAlpha=1-weight;
+      portrait(ctx,stroke*2*PI,strain,0,cycle);
+      ctx.restore();
+    }
+    if(weight>0){
+      const index=Math.min(turnCount-1,Math.floor(turn*turnCount));
+      ctx.save();
+      ctx.globalAlpha=weight;
+      if(weight<1)ctx.globalCompositeOperation='lighter';
+      ctx.drawImage(turns[strain],index%turnCols*width,Math.floor(index/turnCols)*height,
+        width,height,0,0,width,height);
+      ctx.restore();
+    }
+    return live;
   };
   // 按需生成，未打开商店、未饲养斗鱼时不占帧缓存。
   const cache = new Map();
@@ -214,7 +258,7 @@
   fish.release = () => { cache.clear(); textures.clear(); };
   fish.cachedFrames = () => cache.size;
   fish.trim = now => {
-    if (!cache.size || now-used<30000) return false;
+    if ((!cache.size && !textures.size) || now-used<30000) return false;
     fish.release();
     return true;
   };

@@ -2348,9 +2348,10 @@ function drawFishAll() {
     const spot = fishAnchor(f);
     const { sp, puffed, g, sw, sh, dw, dh, cxp, cyp } = spot;
     const idx = f.dead ? 0 : Math.floor((f.stroke||0)*sp.frames.length);
-    const turn=!f.dead && f.bettaTurn;
-    const frame = turn ? habitat.markings(sp.turnFrame(f.stroke,turn.progress,f.genes.strain),
-      f.genes,f.genes.strain!=='绯红') : habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
+    const frame = !f.dead && f.species==='betta'
+      ? habitat.markings(sp.turnFrame(f.stroke,f.bettaTurn?.progress??0,f.genes.strain,f.bettaCycle??f.phase),
+          f.genes,f.genes.strain!=='绯红')
+      : habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
 
     if (f.dead) {
       // 死鱼：肚皮朝上、颜色发灰发淡，靠近水面随水轻漂

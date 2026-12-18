@@ -144,7 +144,7 @@ function poseSlice(f, along) {
 }
 
 function bodyScaleX(f) {
-  // 斗鱼转向已经在三维网格中完成，投影期间保持起始方向。
+  // 斗鱼图集自带完整转向，整段按起始方向镜像。
   if (f && !f.dead && f.bettaTurn) return f.bettaTurn.from < 0 ? -1 : 1;
   if (!(f.turn > 0 && f.turn < 1)) return f.facing < 0 ? -1 : 1;
   return poseSlice(f, fishUpright(f.species) ? .5 : .42).scale;
@@ -196,18 +196,24 @@ function applyTurnVisuals(f, upright) {
 
 function updateBettaPose(f,dt,effort,vertical) {
   // 清除通用 2D 折线转身显示字段，避免叠加 5 段切片与 2D 明暗。
-  f.turn = 0; f.bulk = 1; f.shade = 0; f.arcY = 0; f.arcDepth = 0;
+  f.turn = 0; f.bulk = 1; f.shade = 0; f.arcY = 0;
+  // 八秒一圈的近远弧线与摆尾分开计时。沿用各鱼的随机初相，前后景与侧游方向同步。
+  f.bettaCycle=((f.bettaCycle ?? f.phase ?? 0)+dt*Math.PI/4)%(2*Math.PI);
+  f.arcDepth=.32*Math.sin(f.bettaCycle)*(1-Math.abs(f.depth||0));
   // 先等反向速度稳定，再做完整的转弯。转弯进度只用于显示，不写进存档。
   const reversing=f.vx*f.facing < -2.8;
   f.faceHold=reversing ? (f.faceHold||0)+dt : 0;
   if (!f.bettaTurn && f.faceHold>.055) {
-    f.bettaTurn={from:f.facing,progress:0,duration:.72-.14*effort};
+    // 起转时锁定时长，慢游 2 秒，常速 1.8 秒，冲刺 1.6 秒。
+    const duration=effort<1 ? 2-.2*clamp((effort-.2)/.8,0,1) : 1.8-.2*(effort-1);
+    f.bettaTurn={from:f.facing,progress:0,duration};
   }
   const turn=f.bettaTurn;
   if(turn){
     turn.progress=Math.min(1,turn.progress+dt/turn.duration);
     f.faceHold=0;
-    f.facing=turn.progress<.4 ? turn.from : -turn.from;
+    // 第 19 帧正对镜头。
+    f.facing=turn.progress<18/48 ? turn.from : -turn.from;
     f.yaw=1-.57*Math.sin(Math.PI*turn.progress)**2;
     if(turn.progress===1)f.bettaTurn=null;
   }else f.yaw=1;
