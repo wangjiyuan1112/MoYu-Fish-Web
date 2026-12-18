@@ -27,7 +27,7 @@ window.AQSprites = (() => {
     eel:      [1209,504,1495,583,44,18,1.31],
     sunfish:  [79,637,270,895,42,36,1.48],
     mermaid:  [551,664,841,865,40,29],
-    turtle:   [893,712,1147,849,38,26]
+    turtle:   [893,712,1147,849,38,26,1.5]
   };
   const FISH={};
   for(const [id,[,,,,w,h,displayScale=1]] of Object.entries(art)){
@@ -87,7 +87,7 @@ window.AQSprites = (() => {
 
   function cycle(atlas,id){
     const [x,y,right,bottom,lw,lh]=art[id];
-    const res=['blue','yellow','clown','ray'].includes(id)?5:4;
+    const res=['blue','yellow','clown','ray','turtle'].includes(id)?5:4;
     const w=lw*res,h=lh*res,sw=right-x,sh=bottom-y;
     const base=newCanvas(w,h),p=base.getContext('2d');
     const scale=Math.min((w-5)/sw,(h-6)/sh);

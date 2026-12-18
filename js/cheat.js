@@ -3,6 +3,8 @@
 
   // 公开网页和正式桌面版默认不挂载。Electron 开发态，或地址显式带 ?cheat=1 时才启用。
 
+  const DOUBLE_D_MS = 500;
+  let localDD = false;
   const BACKUP_KEY = 'moyu-cheat-backup-v1';
   const VISIT_BTNS = [
     [0, '0 巨鲸 ×2'],
@@ -92,7 +94,7 @@
     openState = Boolean(next);
     if (!panelEl || !dockEl) return;
     panelEl.classList.toggle('cheat-hidden', !openState);
-    dockEl.classList.toggle('cheat-hidden', openState);
+    dockEl.classList.toggle('cheat-hidden', localDD || openState);
     refresh();
   }
 
@@ -177,7 +179,7 @@
 
     const toggleBtn = el('button', 'cheat-btn-toggle', '作弊');
     toggleBtn.type = 'button';
-    toggleBtn.title = '打开临时作弊器（快捷键 F9 或 `）';
+    toggleBtn.title = localDD ? '连按两次 D 打开' : '打开临时作弊器（快捷键 F9 或 `）';
     toggleBtn.addEventListener('click', () => setOpen(true));
     dockEl.append(miniBarEl, toggleBtn);
     stopCanvasLeak(dockEl);
@@ -532,7 +534,7 @@
 
     const foot = el('div', 'cheat-foot');
     statusEl = el('span', 'cheat-status', '首次作弊操作前会自动备份原档');
-    const hotkeyEl = el('span', 'cheat-hotkey', 'F9 / ` 开关');
+    const hotkeyEl = el('span', 'cheat-hotkey', localDD ? '连按 DD 开关' : 'F9 / ` 开关');
     foot.append(statusEl, hotkeyEl);
 
     panelEl.append(head, tabs, body, foot);
@@ -619,10 +621,30 @@
   }
 
   function bindGlobalKeys() {
+    let firstD = null;
+    const reset = () => { firstD = null; };
+    if (localDD) {
+      window.addEventListener('blur', reset);
+      window.addEventListener('pointerdown', reset, true);
+      document.addEventListener('visibilitychange', reset);
+    }
     window.addEventListener('keydown', (e) => {
-      const tag = document.activeElement && document.activeElement.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'F9' || e.code === 'Backquote') {
+      const target = document.activeElement;
+      const previous = firstD;
+      reset();
+      if (target?.isContentEditable || target?.matches('input,textarea,select') &&
+          !(localDD && panelEl.contains(target))) return;
+
+      let toggle = e.key === 'F9' || e.code === 'Backquote';
+      if (localDD) {
+        if (editing || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        toggle = e.code === 'KeyD' || e.key === 'd' || e.key === 'D';
+        if (toggle && (previous === null || e.timeStamp - previous > DOUBLE_D_MS)) {
+          firstD = e.timeStamp;
+          return;
+        }
+      }
+      if (toggle) {
         e.preventDefault();
         e.stopPropagation();
         setOpen(!openState);
@@ -653,8 +675,10 @@
       return;
     }
     if ((typeof isTest !== 'undefined' && isTest) || !cheatAllowed()) return;
+    localDD = desktopDev && location.hash === '#local-dd';
     mounted = true;
     buildUI();
+    if (localDD) setOpen(false);
     bindGlobalKeys();
     refresh();
     setInterval(refresh, 300);

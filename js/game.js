@@ -653,11 +653,16 @@ function hitFishAt(x, y) {
   return body || closest;
 }
 
+function turtleDrawScale() {
+  return (SP.FISH.turtle.displayScale || 1) * CREATURE_SCALE;
+}
+
 function hitTurtleAt(x, y) {
   if (!turtle.active) return false;
+  const scale = turtleDrawScale();
   const bob = Math.sin(t * 1.6 + turtle.phase) * 2;
-  const dx = (x - turtle.x) / (36 * CREATURE_SCALE);
-  const dy = (y - (turtle.y + bob)) / (22 * CREATURE_SCALE);
+  const dx = (x - turtle.x) / (36 * scale);
+  const dy = (y - (turtle.y + bob)) / (22 * scale);
   return dx * dx + dy * dy <= 1;
 }
 
@@ -1473,9 +1478,10 @@ function drawTurtle() {
   const dw = sp.w * 2, dh = sp.h * 2;
   const bob = Math.sin(t * 1.6 + turtle.phase) * 2;
   const cxp = turtle.x, cyp = turtle.y + bob;
+  const scale = turtleDrawScale();
   ctx.save();
   ctx.translate(cxp, cyp);
-  ctx.scale(turtle.dir * CREATURE_SCALE, CREATURE_SCALE);
+  ctx.scale(turtle.dir * scale, scale);
   ctx.drawImage(sp.frames[idx], -Math.floor(dw / 2), -Math.floor(dh / 2), dw, dh);
   ctx.restore();
 }
