@@ -3291,7 +3291,6 @@ function drawUI() {
 // 交互动作
 // ==================================================================
 function openShop(tab) {
-  decorPage=0;
   shopOpened=t; portraitHover=null;
   management='sell'; managementPage=0; previewKey=null; previewMode=false;
   ui.modal = 'shop';
@@ -3420,7 +3419,6 @@ function performAction(id) {
   if (!id) return;
   if (id.startsWith('pal:')) { companionAction(id.slice(4)); return; }
   if (id.startsWith('book:')) { bookAction(id.slice(5)); return; }
-  if (id==='decorPage') { decorPage=1-decorPage; ui.shopMsg=null; return; }
   if (id==='filter') { category=(category+1)%categories.length; return; }
   if (id==='sort') { sorting=(sorting+1)%sorts.length; return; }
   if (id==='mode') { previewMode=!previewMode; return; }

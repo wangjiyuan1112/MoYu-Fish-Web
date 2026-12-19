@@ -14,7 +14,7 @@ function drawTab(id, x, y, w, label, active) {
 
 function cardRect(idx, y0) {
   const col = idx % 5, row = Math.floor(idx / 5);
-  return { x: SHOP.x + 12 + col * 83, y: y0 + row * 54, w: 79, h: 51 };
+  return { x: SHOP.x + 12 + col * 83, y: y0 + row * 40, w: 79, h: 38 };
 }
 
 function cardFrame(x,y,w,h,hov) {
@@ -84,24 +84,16 @@ function drawDecorCard(id, idx, y0, def, preview, affordable, owned, placed) {
   const { x, y, w, h } = r;
   const hov = ui.hover === id;
   cardFrame(x, y, w, h, hov);
-  // 紧凑预览图（放在卡片上半部，大件造景按比例缩小）
-  const sc = Math.min(1.0, 21 / preview.h, 62 / preview.w);
-  const dw = Math.max(1, Math.round(preview.w * sc));
-  const dh = Math.max(1, Math.round(preview.h * sc));
-  const px = Math.round(x + (w - dw) / 2);
-  const py = Math.round(y + 1 + (22 - dh) / 2);
-  cardGlow(x + w / 2, y + 12, 17, hov);
-  ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(preview.sprite, px, py, dw, dh);
-  ctx.restore();
-  txt(def.name, x + w / 2, y + 23, { align: 'center', color: hov ? '#fff5d6' : '#e2f1f4' });
-  if (placed) {
-    txt('已摆放', x + w / 2, y + 36, { align: 'center', color: '#9ff0b9', shadow: false });
-  } else if (owned) {
-    txt('已收起', x + w / 2, y + 36, { align: 'center', color: '#9fd8ff', shadow: false });
+  const sc = Math.min(28 / preview.w, 30 / preview.h);
+  const dw = preview.w * sc, dh = preview.h * sc;
+  cardGlow(x+17,y+19,15,hov);
+  ctx.drawImage(preview.sprite,x+17-dw/2,y+19-dh/2,dw,dh);
+  txt(def.name,x+54,y+5,{align:'center',size:Math.min(11,Math.floor(44/def.name.length)),color:hov?'#fff5d6':'#e2f1f4'});
+  if (owned) {
+    txt(placed?'已摆放':'已收起',x+54,y+21,{size:11,align:'center',color:placed?'#9ff0b9':'#9fd8ff',shadow:false});
   } else {
-    drawPrice(x + w / 2, y + 36, def.price, affordable);
+    drawCoin(x+33,y+21,10);
+    txt(String(def.price),x+45,y+20,{size:10,color:affordable?'#ffe36a':'#ffab8e',shadow:false});
   }
   addHot(id, x, y, w, h);
 }
@@ -155,7 +147,7 @@ function drawTankCard(style, idx, y0) {
   addHot(id,x,y,135,50);
 }
 
-let decorPage=0;
+const decorByPrice=[...DECOR_DEFS].sort((a,b)=>a.price-b.price);
 function drawDeviceCard(y,pump) {
   const x=SHOP.x+12,w=SHOP.w-24;
   const id=pump?'device:aerator':'device:feeder';
@@ -279,11 +271,8 @@ function drawShop() {
     keys.forEach((key,i)=>drawShopCard(i,key));
     if (!keys.length) txt('暂无符合条件的鱼',240,135,{align:'center'});
   } else if (ui.shopTab === 'decor') {
-    drawTab('decorPage',x+147,y+10,139,decorPage?'‹ 返回经典  2/2':'远航新品  1/2 ›',false);
-    const y0=y+61;
-    const items=decorPage?DECOR_DEFS.slice(12):DECOR_DEFS.slice(0,12);
-    for(let i=0;i<items.length;i++){
-      const def=items[i];
+    const y0=y+62;
+    for(const [i,def] of decorByPrice.entries()){
       const placed = Boolean(state.decor[def.id]);
       const owned = decorOwned(def.id);
       const affordable = !owned && state.coins >= def.price;

@@ -40,22 +40,22 @@
       desc: '暖色原木与黄铜包角，缸底镶有青釉鱼纹。',
     },
     glass: {
-      id: 'glass', shape: 'glass', name: '超白玻璃缸', price: 12800,
+      id: 'glass', shape: 'glass', name: '超白玻璃缸', price: 1280,
       desc: '通透的无框超白玻璃，细窄缸沿与淡青水光，干净清亮。',
     },
     modern: {
-      id: 'modern', shape: 'modern', name: '现代缸', price: 26800,
+      id: 'modern', shape: 'modern', name: '现代缸', price: 2680,
       desc: '哑光石墨极简缸框，暖白 LED 灯条配浅灰推拉门底柜。',
     },
     electronic: {
-      id: 'electronic', shape: 'electronic', name: '电子缸', price: 52000,
+      id: 'electronic', shape: 'electronic', name: '电子缸', price: 5200,
       desc: '深蓝合金嵌入冰青与珊瑚色灯带，缸底点缀鱼纹。',
     },
-    jade: {id:'jade',shape:'jade',name:'青瓷缸',price:68000,desc:'青釉配金线，底座刻有层叠海浪。'},
-    sakura: {id:'sakura',shape:'sakura',name:'樱花缸',price:98000,desc:'粉釉边框点缀樱花与金色花蕊。'},
-    star: {id:'star',shape:'star',name:'星夜缸',price:168000,desc:'靛青缸沿镶着银星与星座连线。'},
-    brass: {id:'brass',shape:'brass',name:'潜航缸',price:288000,desc:'旧铜铆钉、舷窗和深海蓝钢板。'},
-    royal: {id:'royal',shape:'royal',name:'黄金鱼缸',price:1000000,desc:'红宝石王冠与金翼，缸沿流光闪烁，金粉随水升起。'},
+    jade: {id:'jade',shape:'jade',name:'青瓷缸',price:6800,desc:'青釉配金线，底座刻有层叠海浪。'},
+    sakura: {id:'sakura',shape:'sakura',name:'樱花缸',price:9800,desc:'粉釉边框点缀樱花与金色花蕊。'},
+    star: {id:'star',shape:'star',name:'星夜缸',price:16800,desc:'靛青缸沿镶着银星与星座连线。'},
+    brass: {id:'brass',shape:'brass',name:'潜航缸',price:28800,desc:'旧铜铆钉、舷窗和深海蓝钢板。'},
+    royal: {id:'royal',shape:'royal',name:'黄金鱼缸',price:100000,desc:'红宝石王冠与金翼，缸沿流光闪烁，金粉随水升起。'},
   };
 
 
