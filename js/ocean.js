@@ -6,7 +6,7 @@ const encounters = [
   ['水母迁徙','发光水母结队经过，自动记录',32],
   ['珍珠诞生','贝壳张开后，收藏一颗珍珠',20],
   ['海流来袭','水草和鱼群顺流而动，补充 4 份鱼食',24],
-  ['蓝眼泪','夜间限定，白天模式暂停出现',45],
+  ['蓝眼泪','短暂入夜，游鱼点亮蓝色微光',45],
   ['寄居蟹搬家','小蟹搬着新家，送来 3 至 10 枚金币',30],
 ];
 function oceanLog(raw={}) {
@@ -18,6 +18,7 @@ let visit=null;
 function beginVisit(id) {
   const log=state.ocean;
   visit={id,age:0,duration:encounters[id][2],paid:false};
+  if(id===5) visit.trails=new Map();
   log.last=id;
   log.counts[id]++;
   log.wait=rnd(240,480);
@@ -31,35 +32,75 @@ function beginVisit(id) {
 function tickOcean(dt) {
   if(!visit) {
     if((state.ocean.wait-=dt)<=0 && !ui.modal) {
-      const pool=encounters.map((_,i)=>i).filter(i=>i!==state.ocean.last && (i!==5 || isNightTime()));
+      const pool=encounters.map((_,i)=>i).filter(i=>i!==state.ocean.last);
       beginVisit(pick(pool));
     }
     return;
   }
   const v=visit;
   v.age+=dt;
+  if(v.trails && v.age>=(v.sample||0)){
+    v.sample=v.age+.09;
+    for(const f of state.fish){
+      if(f.dead)continue;
+      const line=v.trails.get(f.uid)||[];
+      line.unshift([f.x,f.y]);
+      if(line.length>36)line.pop();
+      v.trails.set(f.uid,line);
+    }
+  }
   if(!v.paid && v.age>=v.duration*.45) {
     if(v.id===3) {
       state.ocean.pearls++; v.paid=true;
-      addFloat(330,188,'珍珠 +1','#fff8cd'); markDirty();
+      addFloat(246,173,'珍珠 +1','#fff8cd'); markDirty();
     } else if(v.id===6) {
       spawnCoin(214,206,Math.floor(rnd(3,11))); v.paid=true;
     }
   }
-  if(v.age>=v.duration || (v.id===5 && !isNightTime())) visit=null;
+  if(v.age>=v.duration) visit=null;
 }
 function tideStrength() {
   return visit?.id===4 ? Math.sin(Math.PI*visit.age/visit.duration) : 0;
 }
 function dolphinPosition() {
-  return [506-76*Math.min(1,visit.age/3,(visit.duration-visit.age)/3),102+7*Math.sin(visit.age*1.6)];
+  return [572-232*Math.min(1,visit.age/4,(visit.duration-visit.age)/4),126+6*Math.sin(visit.age*.92)];
 }
 function greetDolphin(p) {
   if(visit?.id!==1 || visit.paid) return false;
   const [x,y]=dolphinPosition();
-  if(Math.hypot(p.x-x,p.y-y)>35) return false;
+  if(Math.hypot((p.x-x)/87,(p.y-y)/84)>1) return false;
   visit.paid=true;
   spawnCoin(x,y,15); saveNow(); return true;
+}
+function wash(x,y,w,h,color){
+  ctx.save();ctx.translate(x,y);ctx.scale(w,h);
+  const g=ctx.createRadialGradient(0,0,0,0,0,1);
+  g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00');
+  ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+}
+function drawVisitWater(){
+  const {id,age,duration}=visit;
+  const tint=['#06345280','#00465970','#07336577','#00675751',null,'#001332db'][id];
+  if(!tint)return;
+  ctx.save();ctx.globalAlpha=Math.min(1,age/2,(duration-age)/2);
+  ctx.fillStyle=tint;ctx.fillRect(0,0,480,270);
+  if(id===5)wash(100,25,176,80,'#3581df68');
+  else wash(87,24,144,152,id===2?'#eaffff44':'#ffcf757a');
+  ctx.restore();
+}
+function bubbleRing(age){
+  ctx.save();ctx.translate(183,132);ctx.rotate(-.56);
+  for(let i=0;i<42;i++){
+    const a=i*2.4+age*.13;
+    const r=i<22?4+9*(.5+.5*Math.sin(i*2.7)):1+i%3;
+    const x=(49+i%5*2)*Math.cos(a),y=(83+i%7)*Math.sin(a);
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    for(const [stop,c] of [[0,'#9acfff03'],[.67,'#77ceff38'],[.93,'#ffe2a485'],[1,'#ffffdded']])g.addColorStop(stop,c);
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+    wash(x-r*.25,y-r*.75,r*.6,r*.35,'#fffcebff');
+    wash(x+r*.21,y+r*.74,r*.49,r*.21,'#ffb35cff');
+  }
+  ctx.restore();
 }
 function drawOcean(front) {
   if(!visit) return;
@@ -72,55 +113,72 @@ function drawOcean(front) {
   };
   ctx.save();
   ctx.globalAlpha=alpha;
-  if(!front && id===0) {
-    ctx.translate(-110+800*u,99+11*Math.sin(6*u));
-    ctx.rotate(-.06+.04*wave);
-    ctx.globalAlpha*=.56;
-    const ink='#103957';
-    ctx.save();ctx.translate(-107,0);ctx.rotate(.22*Math.sin(age*1.2));
-    path('M8 2 Q-12 -20 -53 -20 Q-42 -4 -22 4 Q-35 10 -40 24 Q-12 22 8 2',ink);
-    ctx.restore();
-    path('M-120 0 Q-65 -9 -43 -19 L-54 -29 Q-39 -29 -27 -23 C42 -47 122 -28 117 3 Q115 39 39 36 Q-14 37 -78 10 L-120 5Z',ink);
-    path('M116 7 Q71 20 15 19 Q64 49 108 22Z','#4b8195');
-    path('M29 14 Q-4 22 -39 60 Q4 56 48 19Z','#123652');
-    oval(79,0,2,1.6,'#9fc6ce');
-    for(let i=0;i<10;i++)oval(-60-i*11,18*Math.sin(i+age),1.6,1.6,'#a9ecf7');
-  } else if(!front && id===2) {
-    const jelly=SP.FISH.jelly;
-    ctx.shadowColor='#84edff';ctx.shadowBlur=10;
-    for(let i=0;i<11;i++){
-      const size=16+(i*13)%22;
-      ctx.globalAlpha=alpha*(.45+.17*(i%3));
-      ctx.drawImage(jelly.frames[Math.floor(age*5+i)%16],-224+u*740+i*18,
-        56+(i*47)%126+8*Math.sin(age+i),size,size*1.3);
+  const art=SP.guests;
+  if(!front && id===0){
+    ctx.translate(-225+930*u,95+6*Math.sin(age*.5));
+    ctx.rotate(-.055+.024*Math.sin(age*.47));
+    ctx.globalAlpha*=.84;
+    const whale=art.whale;
+    for(let j=0;j<48;j++){
+      const bend=12*(1-j/48)**3*Math.sin(age*.95-j*.09);
+      ctx.drawImage(whale,j*whale.width/48,0,whale.width/48,310,j*10-240,bend-59,10,119);
     }
-  } else if(front && id===1) {
-    ctx.translate(...dolphinPosition());ctx.rotate(.13*wave);
-    path('M-33 -3 Q-26 -24 8 -17 Q23 -33 33 -29 L28 -15 Q48 -12 69 17 L61 31 Q26 10 1 13 Q-19 13 -31 4 Q-51 4 -49 -2Z','#539cc1');
-    path('M-46 1 Q-23 4 -13 1 Q7 11 39 8 Q-6 24 -29 5Z','#d2f6f3');
-    path('M5 6 Q7 21 34 24 L21 7Z','#336f99');
-    path('M-28 -8 Q-17 -20 6 -13 Q-12 -14 -28 -8','#aae1ef');
-    oval(-15,-5,3.4,3.4,'#12273e');oval(-16,-6,1,1,'white');
-    if(!paid)txt('点我',0,-42,{align:'center',color:'#ffe294'});
-  } else if(front && id===3) {
-    ctx.translate(330,218);
+  }else if(!front && id===2){
+    for(let i=lowPower?34:70;i>=0;i--){
+      const v=(u+i*.391)%1;
+      const big=i<5, size=i===0?114:big?33+i*7:5+i%9;
+      const x=i===0?825*u-115:640*v-80;
+      const y=i===0?187-u*158:118+42*Math.sin(v*5+i%2*2)+i%6*4-v*51;
+      const beat=Math.sin(age*2.3+i);
+      ctx.save();ctx.translate(x,y);ctx.rotate(.44);
+      ctx.globalAlpha*=big?.92:.28+i%4*.085;
+      ctx.scale(1+.046*beat,1-.045*beat);
+      ctx.drawImage(art.jelly,-size/2,-size/2,size,size*1.04);
+      ctx.restore();
+    }
+  }else if(front && id===1){
+    if(!paid)bubbleRing(age);
+    ctx.translate(...dolphinPosition());ctx.rotate(.075*Math.sin(age*.82));
+    ctx.drawImage(art.dolphin,-85,-83,170,167);
+    if(!paid)txt('轻点海豚',0,80,{align:'center',color:'#ffe294'});
+  }else if(front && id===3){
     const open=Math.min(1,u*2.5,(1-u)*4);
-    oval(0,5,30,6,'#21374988');
-    ctx.save();ctx.scale(1,open);
-    path('M-22 0 Q-33 -18 -18 -20 Q-12 -31 0 -26 Q13 -31 18 -20 Q33 -18 22 0Z','#ea979c');
-    for(let i=-2;i<=2;i++)path('M0 0L'+(i*10)+' -19L'+(i*9+3)+' -20Z','#ffdbbd');
-    ctx.restore();
-    ctx.shadowColor='#fff1d0';ctx.shadowBlur=10;
-    oval(0,-10*open,8*open,8*open,'#fdf3d8');oval(-2,-13*open,3*open,3*open,'white');
-    ctx.shadowBlur=0;path('M-26 -3 Q0 22 26 -3Z','#c87581');oval(0,-3,26,3,'#f9b7a8');
+    wash(244,223,128,31,'#ffb550d9');
+    oval(253,224,63,9,'#46291366');
+    const s=art.shell;
+    ctx.drawImage(s,0,0,464,220,189,181-open*55,116,open*55);
+    ctx.drawImage(s,0,220,464,203,189,181,116,51);
+    wash(244,198,36,33,'#ffebaa88');
+    for(let i=0;i<13;i++){
+      const a=(i*.37+age*.24)%1;
+      const x=244+30*Math.sin(i*7+a),y=192-a*58;
+      ctx.globalAlpha=alpha*open*Math.sin(a*Math.PI);
+      wash(x,y,6,6,'#ffdc80cc');
+      oval(x,y,.55,2,'#fffad3');oval(x,y,2,.55,'#fffad3');
+    }
   } else if(front && id===4) {
     for(let i=0;i<28;i++)oval(((age*56+i*91)%560)-40,44+i*67%182,5+i%10,.6,'#d5ffff75');
   } else if(front && id===5) {
+    ctx.fillStyle='#00143c66';ctx.fillRect(0,0,480,270);
     ctx.globalCompositeOperation='lighter';
-    for(let i=0;i<(lowPower?80:175);i++){
-      const x=(i*79+age*(3+i%6))%480,y=42+i*113%190+10*Math.sin(age+i);
-      const r=1.1+.9*Math.sin(i*7+age*1.7);
-      oval(x,y,r*4,r*3,'#087bd322');oval(x,y,r*1.8,r*1.8,'#068fff55');oval(x,y,r,r,'#53eeff');
+    function mote(x,y,i){
+      const r=.44+.23*Math.sin(age*3+i);
+      oval(x,y,r*5,r*4,'#0e8cff19');oval(x,y,r,r,'#6cefff');
+    }
+    for(let i=0;i<(lowPower?110:330);i++){
+      const x=(i*79+age*6)%480;
+      mote(x,201+19*Math.sin(x*.017+i%3+age*.25)+5*Math.cos(i*34),i);
+    }
+    for(const f of state.fish){
+      const line=visit.trails.get(f.uid);
+      if(!line||f.dead)continue;
+      line.forEach(([x,y],j)=>{
+        ctx.globalAlpha=alpha*(1-j/36);
+        for(let k=0;k<(lowPower?1:3);k++){
+          const a=j*18+k*7;
+          mote(x+4*Math.sin(a),y+(2+j*.28)*Math.cos(a*4+age*.7),a);
+        }
+      });
     }
   } else if(front && id===6) {
     ctx.translate(-28+536*u,220+Math.sin(age*9)*1.5);
@@ -131,6 +189,16 @@ function drawOcean(front) {
     for(const x of [9,16]){oval(x,-11,3,4,'#fff5cc');oval(x+1,-11,1.5,2,'#302e41');}
   }
   ctx.restore();
+  if(front){
+    ctx.save();ctx.globalAlpha=alpha;
+    const bar=ctx.createLinearGradient(170,0,310,0);
+    bar.addColorStop(0,'#00263300');bar.addColorStop(.5,'#002031bb');bar.addColorStop(1,'#00263300');
+    ctx.fillStyle=bar;ctx.fillRect(170,30,140,19);
+    ctx.fillStyle='#ffdf9866';
+    for(const y of [30,49])ctx.fillRect(188,y,104,.4);
+    txt('◇  '+encounters[id][0]+(id===0?' ×2':'')+'  ◇',240,33,{align:'center',size:12,color:'#fff0be'});
+    ctx.restore();
+  }
 }
 
 function recordFish(s,f) {
@@ -208,7 +276,7 @@ function drawBook() {
       sp.drawPreview(ctx,t,x-w/2,y-h/2,w,h,f.genes);
       return;
     }
-    const frame=sp.frames[Math.floor(t*6)%sp.frames.length];
+    const frame=(sp.variant?.(f.genes.koi)||sp.frames)[Math.floor(t*.6*sp.frames.length)%sp.frames.length];
     ctx.drawImage(habitat.paint(frame,f.genes),x-sp.w*scale/2,y-sp.h*scale/2,sp.w*scale,sp.h*scale);
   }
   if(bookTab===3) return drawCompanions(text,portrait);
@@ -239,8 +307,8 @@ function drawBook() {
     const location=state.reserve.some(o=>o.uid===f.uid)?'寄养':state.fish.some(o=>o.uid===f.uid&&!o.dead)?'主缸':'历史';
     portrait(f,99,81,82,53);
     text(f.nickname+' · '+SPECIES[f.species].name+' · '+location,154,51,gold,14);
-    text(qualityOf(f).name+'品质 · '+(habitat.describe(f)||'原色')+' · '+f.genes.temper,154,74,mint);
-    text('携带 '+(f.species==='betta'?f.genes.hidden+' / ':'')+f.genes.hiddenColor+' · 体型 '+Math.round(f.genes.size*100)+'%',154,95);
+    text((qualityOf(f).name?qualityOf(f).name+'品质 · ':'')+(habitat.describe(f)||'原色')+' · '+f.genes.temper,154,74,mint);
+    text(f.species==='koi'?'锦鲤 · 不参与繁殖':'携带 '+(f.species==='betta'?f.genes.hidden+' / ':'')+f.genes.hiddenColor+' · 体型 '+Math.round(f.genes.size*100)+'%',154,95);
     function relative(uid,x,y,w) {
       const i=list.findIndex(o=>o.uid===uid),o=list[i];
       if(!o){text('记录缺失',x,y+3);return;}

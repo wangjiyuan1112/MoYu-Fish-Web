@@ -284,7 +284,7 @@ function updatePose(f,dt) {
   if(started || (f.turn>0 && f.turn<1)){
     const from=f.turnFrom<0 ? -1 : 1;
     const crossed=!started && poseSlice(f,.42).cos<0;
-    const dur=upright ? .5 : .42;
+    const dur=f.species==='koi' ? .68 : upright ? .5 : .42;
     if(!started && !reversing && !crossed) f.turn=Math.max(0,f.turn-dt/.26);
     else f.turn=Math.min(1,(f.turn||0)+dt/dur);
     if(f.turn>=1) settlePose(f,-from);
@@ -294,8 +294,12 @@ function updatePose(f,dt) {
     f.yaw=1; f.bulk=1; f.shade=0; f.arcY=0; f.arcDepth=0;
   }
   const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
-  const flick=f.turn>0 && f.turn<1 ? 1.5+.3*Math.pow(1-f.turn,1.35) : 1;
-  f.stroke=((f.stroke ?? 0)+dt*def.rate*(.075*(1-.4*f.belly)+.16*effort)*flick)%1;
+  const turnBend=f.turn>0 && f.turn<1 ? Math.sin(Math.PI*f.turn) : 0;
+  const targetRate=def.rate*(.075*(1-.4*f.belly)+.16*effort)*(1+.65*turnBend);
+  const koi=f.species==='koi';
+  f.beatRate=(f.beatRate??targetRate)+(targetRate-(f.beatRate??targetRate))*(1-Math.exp(-dt*(koi?3.2:6)));
+  const glide=1+(koi?.21:.1)*Math.sin((f.stroke||0)*Math.PI*2+.7);
+  f.stroke=((f.stroke??0)+dt*f.beatRate*glide)%1;
   const vertical=clamp(f.vy/def.speed,-1,1);
   let tilt=vertical*(upright ? .08 : .29)*(f.facing||1);
   if(f.turn>0 && f.turn<1) tilt+=Math.sin(turnEase(f.turn)*Math.PI)*(upright ? .045 : .07)*(f.bank||1);
@@ -310,7 +314,7 @@ const SWIM = {
   seahorse:[4,4.2,.43,.51,10], jelly:[2.9,2.6,.24,.62,13], mandarin:[5,1.8,.21,.69,6],
   parrot:[4,3.1,.23,.56,7], lantern:[1.9,4.4,.22,.34,5], ray:[1.3,6,0,.21,1],
   lionfish:[1.7,5.1,.26,.4,3], eel:[4.5,2.5,.1,.73,9], sunfish:[1.1,6.5,.12,.18,2],
-  betta:[3.2,3.8,.2,.55,6], mermaid:[2,4.8,.08,.3,9],
+  koi:[1.85,5.1,.04,.25,3.7], betta:[3.2,3.8,.2,.55,6], mermaid:[2,4.8,.08,.3,9],
 };
 
 function updateFish(f, dt) {

@@ -37,7 +37,8 @@ function coinValue(f) {
   return def.coin + (f.level >= 3 ? 1 : 0) + (f.level >= 5 ? 1 : 0);
 }
 
-function qualityOf(f) { return QUALITIES[f && f.quality] || QUALITIES.common; }
+const ungraded = {id:null, name:'', color:'#ffe6ba', mult:1};
+function qualityOf(f) { if (SPECIES[f?.species]?.noQuality) return ungraded; return QUALITIES[f && f.quality] || QUALITIES.common; }
 
 /** 出售价 = 基础价 × 品质倍率（普通1 / 稀有1.8 / 史诗3.2 / 传说6）× 等级加成 */
 function sellPrice(f) {
@@ -79,7 +80,7 @@ function sellFish(f) {
   for (let i = 0; i < 6; i++) spawnSparkles(f.x, f.y - 6, 1, 14, { size: pick([7, 9]) });
   for (let i = 0; i < 3; i++) spawnBubble(f.x + rnd(-8, 8), f.y - 6, { size: pick([6, 8]), vy: -rnd(18, 30) });
   addFloat(f.x, f.y - 24, `+${price} 金币`, '#ffe36a');
-  notify(`已出售 ${f.nickname}（${q.name}·${def.name}），入账 +${price} 金币`, 'ok');
+  notify(`已出售 ${f.nickname}（${q.name?q.name+'·':''}${def.name}），入账 +${price} 金币`, 'ok');
   AUDIO.sfx('sell');
   if (ui.hoverFish === f) { ui.hoverFish = null; ui.hoverFishAt = t; }
   if (ui.hoverLock === f.species) ui.hoverLock = null;

@@ -64,9 +64,10 @@ const SPECIES = {
   eel: { id: 'eel', name: '电鳗', price: FISH_PRICE_SCALE * 176, coin: 5, interval: 48, speed: 19, yMin: 96, yMax: 188, bobRate: 2.6, bobAmp: 1.8, rate: 3.4, size: 3, predator: true, desc: '会追猎吞掉体型很小的鱼；点它一下可吓停追猎。', names: ['电电', '闪电', '长条', '滋滋'] },
   sunfish: { id: 'sunfish', name: '翻车鱼', price: FISH_PRICE_SCALE * 238, coin: 6, interval: 52, speed: 11, yMin: 112, yMax: 186, bobRate: 1.2, bobAmp: 1.6, rate: 2.4, size: 5, predator: true, desc: '会一口吞下小鱼的巨型呆萌大鱼；点它一下可吓停追猎。', names: ['圆圆', '呆呆', '大饼', '翻翻'] },
   betta: { id: 'betta', name: '斗鱼', price: FISH_PRICE_SCALE * 500, coin: 8, interval: 48, speed: 17, yMin: 71, yMax: 179, bobRate: 1.55, bobAmp: 1.5, rate: 2.65, size: 2, desc: '孔雀蓝的鳞片，绯红的半月长尾。小心和翻车鱼混养。', names: ['流霞', '绯羽', '绫波', '丹青'] },
+  koi: { id:'koi', name:'锦鲤', price:20000, coin:10, interval:48, speed:16, yMin:70, yMax:180, bobRate:1.28, bobAmp:1.35, rate:2.8, size:2, noBreed:true, noQuality:true, desc:'五色随机，会让买它的人充满好运。', names:['鸿运','如意','锦年','丹霞'] },
   mermaid: { id: 'mermaid', name: '美人鱼', price: FISH_PRICE_SCALE * 220, coin: 6, interval: 24, speed: 13, yMin: 76, yMax: 176, bobRate: 1.5, bobAmp: 2.2, rate: 3.4, size: 2, inedible: true, secret: true, desc: '传说品质的海底歌姬，只在同种小鱼自动配对时以 1% 概率诞生。', names: ['汐汐', '珍珠', '月歌', '海莉'] },
 };
-const SPECIES_ORDER = ['clown', 'blue', 'yellow', 'butterfly', 'puffer', 'angel', 'seahorse', 'jelly', 'mandarin', 'parrot', 'lantern', 'ray', 'lionfish', 'eel', 'sunfish', 'betta'];
+const SPECIES_ORDER = ['clown', 'blue', 'yellow', 'butterfly', 'puffer', 'angel', 'seahorse', 'jelly', 'mandarin', 'parrot', 'lantern', 'ray', 'lionfish', 'eel', 'sunfish', 'betta', 'koi'];
 const SHOP_SPECIES = SPECIES_ORDER; // 美人鱼不可购买，只通过繁殖获得
 const PREDATOR_IDS = SPECIES_ORDER.filter((id) => SPECIES[id].predator);
 

@@ -198,6 +198,7 @@ function digestMeals(f, dt) {
 }
 
 function normalizeQuality(q, species) {
+  if (SPECIES[species]?.noQuality) return null;
   if (species === 'mermaid') return 'legendary';
   return QUALITIES[q] ? q : 'common';
 }
@@ -287,7 +288,7 @@ function newGameState(withStarters = true) {
     food: 8,
     foodMax: 12,
     foodRegen: 0,
-    ocean:oceanLog(), family:[], strains:[], seen:blankSeen(),
+    koiBag:[], ocean:oceanLog(), family:[], strains:[], seen:blankSeen(),
     fish: [], reserve: [], pausedSpecies: [],
     decor: emptyDecor(),       // 当前摆放在缸里的装饰（额外 +2% 吐币加成）
     decorOwned: emptyDecor(),  // 已购买的装饰（收起来后仍保留拥有权，可免费再摆上）
@@ -364,7 +365,9 @@ function loadState() {
     }
     if (decorRefund > 0) s.coins = Math.min(9999999, s.coins + decorRefund);
     if (Array.isArray(d.fish)) {
-      s.pausedSpecies = SHOP_SPECIES.filter(k => Array.isArray(d.pausedSpecies) && d.pausedSpecies.includes(k));
+      if(Array.isArray(d.koiBag)) s.koiBag=habitat.koiColors.filter(c=>d.koiBag.includes(c));
+      s.lastKoi=habitat.koiColors.includes(d.lastKoi)?d.lastKoi:null;
+      s.pausedSpecies = SHOP_SPECIES.filter(k => !SPECIES[k].noBreed && Array.isArray(d.pausedSpecies) && d.pausedSpecies.includes(k));
       for (const rawF of [...d.fish, ...(d.reserve || [])]) {
         const resting = d.reserve?.includes(rawF);
         if (!rawF || !SPECIES[rawF.species]) continue;
@@ -406,7 +409,7 @@ function loadState() {
 
 function snapshot() {
   return {
-      ocean:state.ocean, family:state.family, strains:state.strains, seen:state.seen,
+      koiBag:state.koiBag, lastKoi:state.lastKoi, ocean:state.ocean, family:state.family, strains:state.strains, seen:state.seen,
       v: 2, lowPower, qualityFx:state.qualityFx??2, layouts: state.layouts, layoutIndex: state.layoutIndex,
       chestWait: chest.active ? CHEST_FIRST_DELAY : chest.timer,
       pairs: savedPairs(state),
@@ -532,7 +535,7 @@ function resumeNests() {
   for (const n of state.nests || []) {
     if (!n || fishCount() + breedings.length >= FISH_CAP) continue;
     const a = state.fish.find(f => f.uid === n.a), b = state.fish.find(f => f.uid === n.b);
-    if (!a || !b || a === b || a.dead || b.dead || a.species !== b.species ||
+    if (!a || !b || a === b || SPECIES[a.species]?.noBreed || a.dead || b.dead || a.species !== b.species ||
         breedingFor(a.species) || (!n.mermaid && speciesCount(a.species) >= SPECIES_CAP)) continue;
     a.state = b.state = 'breed';
     breedings.push({ species: a.species, a, b, x: clamp(Number(n.x) || 240, 68, 412),
@@ -2368,6 +2371,7 @@ function drawFishAll() {
     const frame = !f.dead && f.species==='betta'
       ? habitat.markings(sp.turnFrame(f.stroke,f.bettaTurn?.progress??0,f.genes.strain,f.bettaCycle??f.phase,f.bettaWake),
           f.genes,f.genes.strain!=='绯红')
+      : f.species==='koi' ? sp.variant(f.genes.koi)[idx]
       : habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
 
     if (f.dead) {
@@ -2566,6 +2570,7 @@ function drawScene() {
   resetLabels();
   depthView.backdrop(t,light,state,!!editing,lowPower);
   if (visit) {
+    drawVisitWater();
     ctx.save();
     ctx.clip(WORLD.openWater,'evenodd');
     drawOcean(false);
@@ -2655,10 +2660,7 @@ function drawHUD() {
     ctx.stroke();
   }
   drawScoopAll();
-  if(visit) {
-    const label=encounters[visit.id][0]+(visit.id===0?' ×2':'');
-    txt(label,271,8,{...ink,align:'center',size:11});
-  }
+
   txt('商店',405,8,{...ink,align:'center'});
   craft.sound(ctx,439,13.5,state.muted);
   ctx.fillStyle='#ffecc1';
@@ -2897,7 +2899,7 @@ function drawHoverCard() {
     txt([habitat.describe(f)||'原色',f.genes.temper,'体型 '+Math.round(f.genes.size*100)+'%'].join(' · '),x+8,y+82,{color:'#8cddc5'});
     txt(q.name, x + 8, y + 20, { color: q.color });
     const qw = Math.ceil(measureText(q.name));
-    txt('· ' + def.name, x + 8 + qw + 4, y + 20, { color: '#9fc6d2' });
+    txt((q.name?'· ':'') + def.name, x + 8 + qw + 4, y + 20, { color: '#9fc6d2' });
     drawCoin(x + w - 52, y + 21);
     txt(`+${coinValue(f)}/${Math.round(coinInterval(f))}s`, x + w - 8, y + 20, { align: 'right', color: '#ffe36a' });
     txt('饱食', x + 8, y + 38, { color: '#bcdbe2' });
@@ -2935,13 +2937,13 @@ const HELP_SHARED = [
   '过饱会鼓肚减速，连吃四粒会撑死，可点捞或一键捞走。',
   '断粮六小时会虚弱。同一对鱼只能配对一次，可换伴。',
   '鱼苗一分钟长大。品质越高越值钱，约 1% 是美人鱼。',
-  '海洋奇遇：巨鲸、海豚、水母、珍珠、海流和寄居蟹。',
+  '海洋奇遇：巨鲸、海豚、水母、珍珠、海流、蓝眼泪和寄居蟹。',
   '图鉴收藏奇遇、斗鱼色系、家谱和陪伴，新解锁会亮小红点。',
   '掠食鱼会追小鱼，点它就能吓停。河豚、水母、美人鱼不会被吞。',
 ];
 const HELP_ITEMS = [
   ...HELP_SHARED,
-  '商店有 16 种鱼、20 件造景、9 款缸和两种设备。白天模式暂停蓝眼泪与宝箱。',
+  '商店有 17 种鱼。锦鲤没有品质，不参与繁殖。',
 ];
 // 网页分享版：没有托盘 / 拖拽，换成浏览器里成立的说明
 const HELP_ITEMS_WEB = [
@@ -3414,7 +3416,7 @@ function requestSell(f) {
   }
   const q = qualityOf(f);
   ui.sellConfirm = f.uid;
-  ui.shopMsg = { text: `已选中 ${f.nickname}（${q.name}·${SPECIES[f.species].name}）售价 +${sellPrice(f)}，点「确认出售」才卖出`, life: 3.4, kind: 'info' };
+  ui.shopMsg = { text: `已选中 ${f.nickname}（${q.name?q.name+'·':''}${SPECIES[f.species].name}）售价 +${sellPrice(f)}，点「确认出售」才卖出`, life: 3.4, kind: 'info' };
   AUDIO.sfx('click');
 }
 
@@ -3564,6 +3566,7 @@ function onPointerDown(e) {
     const id=topmostHotAt(p.x,p.y)?.id;
     const key=previewKey;
     if (id==='breedSwitch') {
+      if (SPECIES[previewKey]?.noBreed) return;
       const list=state.pausedSpecies;
       if (list.includes(key)) list.splice(list.indexOf(key),1);
       else list.push(key);
@@ -4038,7 +4041,7 @@ function testHover(id) {
 }
 
 async function boot() {
-  await Promise.all([WORLD.ready, SP.FISH.betta.ready, SP.decorReady]);
+  await Promise.all([SP.ready, WORLD.ready, SP.FISH.betta.ready, SP.decorReady]);
   api = window.aquarium || null;
   isDesktop = Boolean(api && api.isDesktop);
   if (isDesktop) document.body.classList.add('desktop');

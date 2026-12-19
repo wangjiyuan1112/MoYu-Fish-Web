@@ -78,7 +78,8 @@
       ctx.strokeStyle=i%2?'#d79e6c':'#f4dcac'; ctx.stroke();
     }
     ctx.translate(0,Math.sin(gait)*.75);
-    if(nibble)ctx.rotate(.21+.075*Math.sin(gait));
+    ctx.rotate(.033*Math.sin(t*2.8)+(nibble?.15+.075*Math.sin(gait):0));
+    ctx.scale(1+.018*Math.sin(t*3),1-.023*Math.sin(t*3));
     // 触须和步足分开运动，虾身跟着啄食角度转动。
     ctx.drawImage(sprites.shrimp,-39,-27,61,22);
     ctx.strokeStyle='#ffebcd';

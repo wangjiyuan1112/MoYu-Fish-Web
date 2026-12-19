@@ -62,6 +62,7 @@ function restorePairs(s,pairs) {
 }
 
 function breedReadyFish(species) {
+  if (SPECIES[species]?.noBreed) return [];
   return state.fish.filter(
     (f) => f.species === species && !f.dead && isGrown(f) && f.breedCooldown <= 0 && f.fullness >= BREED_MIN_FULLNESS
       && f.coverTime <= 0 && !['heart', 'joy', 'hunt', 'seek'].includes(f.state)
@@ -70,7 +71,7 @@ function breedReadyFish(species) {
 /** 检查并开始一窝：只有在缸里同种成鱼 ≥2、没有死鱼、有位置、父母不饿不累时才会触发 */
 function startBreeding(species, opt = {}) {
   const def = SPECIES[species];
-  if (!def || def.secret) return null;
+  if (!def || def.secret || def.noBreed) return null;
   if (breedingFor(species)) return null;
   if (deadFishCount() > 0) return null;
   const aliveOfSpecies = state.fish.filter((f) => f.species === species && !f.dead).length;
@@ -127,6 +128,7 @@ function startBreeding(species, opt = {}) {
 
 /** 孕育完成：在小窝处孵化鱼苗（未长大的鱼苗不能出售、不能配对） */
 function finishBreeding(ev) {
+  if (SPECIES[ev.species]?.noBreed) return null;
   if (!ev) return null;
   const idx = breedings.indexOf(ev);
   if (idx < 0) return null;

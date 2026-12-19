@@ -13,7 +13,7 @@
     [3, '3 珍珠 +1'],
     [4, '4 海流 +4'],
     [6, '6 寄居蟹'],
-    [5, '5 蓝眼泪（夜间限定 · 天亮立刻消失）', true],
+    [5, '5 蓝眼泪', false],
   ];
 
   let mounted = false;
@@ -244,7 +244,7 @@
     autoNightEl.type = 'checkbox';
     autoNightEl.checked = true;
     const lblNight = el('label');
-    lblNight.append(autoNightEl, document.createTextNode('蓝眼泪/宝箱自动切22点'));
+    lblNight.append(autoNightEl, document.createTextNode('宝箱自动切22点'));
     checks.append(lblCollapse);
     if (!DAY_ONLY) checks.append(lblNight);
 
@@ -452,7 +452,7 @@
         const opt = { quality: selQualityEl.value, fullness: 100, grow: GROW_SECONDS };
         if (sp === 'betta') opt.genes = { strain: selStrainEl.value, hidden: selStrainEl.value };
         const fish = addFishTo(state, sp, opt);
-        return `已加 ${QUALITIES[fish.quality].name}${SPECIES[sp].name}（${fish.nickname}）`;
+        return `已加 ${qualityOf(fish).name}${SPECIES[sp].name}（${fish.nickname}）`;
       })),
       makeBtn('强行配对', '', () => runMutate(() => forcePair(false))),
       makeBtn('必出美人鱼', 'gold', () => runMutate(() => forcePair(true))),
@@ -576,6 +576,7 @@
 
   function forcePair(mermaid) {
     const sp = selSpeciesEl.value;
+    if (SPECIES[sp].noBreed) throw new Error('锦鲤不能繁殖');
     if (SPECIES[sp].secret) throw new Error('美人鱼不能主动配对，请选择其他鱼种');
     if (deadFishCount() > 0) throw new Error('缸内有死鱼，请先点「清死鱼」');
     if (breedingFor(sp)) throw new Error(`${SPECIES[sp].name} 正在孕育中，可直接点「立刻孵化」`);

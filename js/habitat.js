@@ -2,12 +2,14 @@
 'use strict';
 window.AQHabitat = (() => {
   const colors = { 原色: '', 白化: '#fbebe6', 黄金: '#ffbd24', 夜蓝: '#344396', 星辉: '#52ffe3' };
+  const koiColors=['橘白','红金','蓝金','黑金','白金'];
   const strains = ['绯红','白金','极光','黑曜','樱花','星河'];
   const tempers = ['温和', '活泼', '胆小', '亲人'];
   const choose = arr => arr[Math.floor(Math.random() * arr.length)];
   // 旧存档可能带有斑点或条纹。这里不读、不写该字段，加载后即为普通体色。
   function genes(g) {
     return {
+      ...(koiColors.includes(g?.koi) ? {koi:g.koi} : {}),
       strain: strains.includes(g?.strain) ? g.strain : strains[0],
       hidden: strains.includes(g?.hidden) ? g.hidden : (strains.includes(g?.strain) ? g.strain : strains[0]),
       hiddenColor: Object.hasOwn(colors,g?.hiddenColor) ? g.hiddenColor : (Object.hasOwn(colors,g?.color) ? g.color : '原色'),
@@ -39,6 +41,7 @@ window.AQHabitat = (() => {
   }
   function describe(f) {
     const g = f.genes;
+    if(f.species==='koi') return g.koi||koiColors[0];
     return (f.species==='betta' ? g.strain : '') + (g.color === '原色' ? '' : g.color);
   }
   // 变异贴图按实际像素预算淘汰，避免多个品种、体色同时常驻。
@@ -152,5 +155,5 @@ window.AQHabitat = (() => {
       },
     };
   }
-  return { strains, lineage, genes, inherit, describe, paint, markings, clearPaint, cachedPixels:()=>pixels, school, shrimp };
+  return { koiColors, strains, lineage, genes, inherit, describe, paint, markings, clearPaint, cachedPixels:()=>pixels, school, shrimp };
 })();
