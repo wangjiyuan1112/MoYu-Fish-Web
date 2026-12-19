@@ -38,7 +38,7 @@ let lastAutoFeed = new Set();
 const storage = window.AQStorage(SAVE_KEY, (d) => {
   if (!d || ![1, 2].includes(d.v ?? 1) || !Array.isArray(d.fish) || d.fish.length > FISH_CAP ||
     !Number.isFinite(d.coins) || !Number.isFinite(d.food)) return false;
-  return (d.reserve === undefined || (Array.isArray(d.reserve) && d.reserve.length <= FISH_CAP &&
+  return (d.reserve === undefined || (Array.isArray(d.reserve) && d.reserve.length <= RESERVE_CAP &&
     d.reserve.every(f => f && !f.dead && Object.hasOwn(SPECIES,f.species)))) && d.fish.every(f => f && Object.hasOwn(SPECIES, f.species));
 });
 
@@ -3278,7 +3278,7 @@ function drawUI() {
 // ==================================================================
 function openShop(tab) {
   shopOpened=t; portraitHover=null;
-  management='sell'; previewKey=null; previewMode=false;
+  management='sell'; managementPage=0; previewKey=null; previewMode=false;
   ui.modal = 'shop';
   ui.shopTab = tab || 'fish';
   ui.shopMsg = null;
@@ -3409,7 +3409,8 @@ function performAction(id) {
   if (id==='sort') { sorting=(sorting+1)%sorts.length; return; }
   if (id==='mode') { previewMode=!previewMode; return; }
   if (id.startsWith('preview:')) { previewKey=id.slice(8); return; }
-  if (id.startsWith('manage:')) { management=id.slice(7); ui.shopMsg=null; return; }
+  if (id==='managePage') { managementPage=1-managementPage; ui.shopMsg=null; return; }
+  if (id.startsWith('manage:')) { management=id.slice(7); managementPage=0; ui.shopMsg=null; return; }
   if (id.startsWith('store:') || id.startsWith('return:')) {
     transferFish(id.slice(id.indexOf(':')+1),id.startsWith('return:')); return;
   }

@@ -105,8 +105,8 @@ function finishBreeding(ev) {
   if (fishCount() >= FISH_CAP) return null;
   const species = ev.species;
   const def = SPECIES[species];
-  if (!ev.mermaid && speciesCount(species) >= SPECIES_CAP) return null;
-  const isMermaid = Boolean(ev.mermaid);
+  const isMermaid = Boolean(ev.mermaid) && speciesCount('mermaid') < SPECIES_CAP;
+  if (!isMermaid && speciesCount(species) >= SPECIES_CAP) return null;
   const childSpecies = isMermaid ? 'mermaid' : species;
   const quality = isMermaid ? 'legendary' : rollChildQuality(a.quality, bp.quality);
   const mx = clamp(ev.x + rnd(-8, 8), TANK_VIEW.x + 42, TANK_VIEW.x + TANK_VIEW.w - 42);

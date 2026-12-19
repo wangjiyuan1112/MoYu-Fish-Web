@@ -1,6 +1,7 @@
 'use strict';
-const FISH_CAP = 12;
-const SPECIES_CAP = 3;
+const FISH_CAP = 24;
+const RESERVE_CAP = 12;
+const SPECIES_CAP = 8;
 
 const FOOD_PERIOD = 6.5;
 

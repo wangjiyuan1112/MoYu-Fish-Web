@@ -94,6 +94,8 @@ window.AQHabitat = (() => {
 
   // 对齐同种鱼的游向，幼鱼优先跟随仍在缸里的亲鱼。
   function school(fish, f, dt, mouse) {
+    // 斗鱼独立巡游，保留各自的目标点与换向时间。
+    if (f.species === 'betta') return;
     f.schoolIn = (f.schoolIn || 0) - dt;
     if (f.schoolIn > 0) return;
     f.schoolIn = 0.35;

@@ -407,9 +407,9 @@
 
     const fRow2 = el('div', 'cheat-row');
     fRow2.append(
-      makeBtn('满缸豪华预设', 'green', () => runMutate(() => {
+      makeBtn('豪华鱼缸预设', 'green', () => runMutate(() => {
         window.__aq.rich();
-        return '已套用 12 条满缸预设';
+        return '已套用 12 条豪华预设';
       })),
       makeBtn('空白新开档', 'red', () => runMutate(() => {
         const bak = localStorage.getItem(BACKUP_KEY);

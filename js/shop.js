@@ -211,6 +211,8 @@ const SHOP_TABS = [
 
 const categories = ['全部','非掠食','掠食','缸内','无冲突'];
 const sorts = ['默认','低价先','收益高'];
+const MANAGEMENT_PAGE_SIZE=12;
+let managementPage=0;
 let category=0, sorting=0, previewMode=false, previewKey=null, management='sell';
 
 function transferFish(uid, returning) {
@@ -218,10 +220,10 @@ function transferFish(uid, returning) {
   const to = returning ? state.fish : state.reserve;
   const f = from.find(o=>o.uid===uid);
   if (!f || f.dead) return;
-  if (to.length + (returning ? breedings.length : 0) >= FISH_CAP)
+  if (to.length + (returning ? breedings.length : 0) >= (returning ? FISH_CAP : RESERVE_CAP))
     return notify(returning?'主缸已满或已预留鱼苗位':'寄养位已满','error');
   if (!returning && breedings.some(b=>b.a===f || b.b===f)) return notify('孕育结束后才能寄养','error');
-  if (returning && f.species!=='mermaid' && speciesCount(f.species)+Number(!!breedingFor(f.species))>=SPECIES_CAP)
+  if (returning && speciesCount(f.species)+Number(!!breedingFor(f.species))>=SPECIES_CAP)
     return notify('同种名额已满','error');
   if (returning && riskNames(f.species).length) return notify('混养有风险，请先移走冲突的鱼','error');
   from.splice(from.indexOf(f),1);
@@ -316,14 +318,19 @@ function drawShop() {
     }
   } else if (ui.shopTab === 'sell') {
     const y0 = y + 62;
+    const alive = management==='return'?state.reserve:state.fish.filter(f=>!f.dead);
+    const paged=alive.length>MANAGEMENT_PAGE_SIZE;
+    if (!paged) managementPage=0;
+    const step=paged?51:69;
     for (const [i,key,label] of [[0,'sell','出售'],[1,'store','寄养'],[2,'return','接回 '+state.reserve.length]]) {
-      drawTab('manage:'+key,x+120+i*69,y+10,66,label,management===key);
+      drawTab('manage:'+key,x+120+i*step,y+10,step-3,label,management===key);
     }
-    const alive = management==='return'?state.reserve:state.fish.filter((f) => !f.dead);
+    if (paged) drawTab('managePage',x+273,y+10,54,managementPage?'‹ 2/2':'1/2 ›',false);
     if (alive.length === 0) {
       txt('这里还没有小鱼～', x + w / 2, y + 118, { align: 'center', color: '#9fc6d2' });
     } else {
-      for (let i = 0; i < alive.length && i < FISH_CAP; i++) drawSellCard(alive[i], i, y0);
+      const start=managementPage*MANAGEMENT_PAGE_SIZE;
+      alive.slice(start,start+MANAGEMENT_PAGE_SIZE).forEach((f,i)=>drawSellCard(f,i,y0));
     }
   } else if (ui.shopTab === 'tank') {
     const y0 = y + 64;
@@ -399,7 +406,7 @@ function drawShop() {
   } else if (ui.shopTab === 'decor') {
     footer = `已摆放 ${decorCount()}/${DECOR_DEFS.length} · 每件永久 +4% · 摆放再 +2%`;
   } else if (ui.shopTab === 'sell') {
-    footer = management!=='sell' ? `主缸 ${fishCount()}/12 · 寄养 ${state.reserve.length}/12 · 寄养暂停成长、饥饿、繁殖和收益` : `点卡片先选中，再点确认才出售 · 品质越高越值钱 · 鱼苗长大才能卖`;
+    footer = management!=='sell' ? `主缸 ${fishCount()}/${FISH_CAP} · 寄养 ${state.reserve.length}/${RESERVE_CAP} · 寄养暂停成长、饥饿、繁殖和收益` : `点卡片先选中，再点确认才出售 · 品质越高越值钱 · 鱼苗长大才能卖`;
   } else if (ui.shopTab === 'device') {
     footer = state.autoFeeder
       ? `自动喂食器运行中 · 下次喂食 ${fmtLeft(state.feederTimer)} 后 · 界面开着时每 30 分钟自动喂食`
