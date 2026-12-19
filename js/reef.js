@@ -40,15 +40,15 @@
       desc: '暖色原木与黄铜包角，缸底镶有青釉鱼纹。',
     },
     glass: {
-      id: 'glass', shape: 'glass', name: '超白玻璃缸', price: 128,
+      id: 'glass', shape: 'glass', name: '超白玻璃缸', price: 12800,
       desc: '通透的无框超白玻璃，细窄缸沿与淡青水光，干净清亮。',
     },
     modern: {
-      id: 'modern', shape: 'modern', name: '现代缸', price: 268,
+      id: 'modern', shape: 'modern', name: '现代缸', price: 26800,
       desc: '哑光石墨极简缸框，暖白 LED 灯条配浅灰推拉门底柜。',
     },
     electronic: {
-      id: 'electronic', shape: 'electronic', name: '电子缸', price: 520,
+      id: 'electronic', shape: 'electronic', name: '电子缸', price: 52000,
       desc: '深蓝合金嵌入冰青与珊瑚色灯带，缸底点缀鱼纹。',
     },
   };

@@ -114,7 +114,7 @@ function finishBreeding(ev) {
   const child = addFishTo(state, childSpecies, {
     genes: window.AQHabitat.inherit(a.genes, bp.genes, childSpecies), parents: [a.uid, bp.uid],
     x: mx, y: my, quality, grow: 0,
-    coinTimer: rnd(6, 10), petCooldown: rnd(6, 12), breedCooldown: 0,
+    coinTimer: rnd(12, 20), petCooldown: rnd(6, 12), breedCooldown: 0,
   });
   if (!child) return null;
   // 孵化后双亲一起绕着宝宝游一个心形（7 秒），游完再各自散开

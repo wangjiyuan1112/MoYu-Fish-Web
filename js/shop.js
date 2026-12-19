@@ -194,7 +194,7 @@ function drawFeederCard(y0) {
   }
   const desc = owned
     ? '界面开着时自动计时，每 30 分钟向缸里撒 6 粒鱼食，小鱼会自己来吃；关闭或隐藏界面后计时暂停。'
-    : '500 金币买断。装上后只要界面开着，每 30 分钟自动撒 6 粒鱼食，不怕忘记喂鱼；关闭 / 隐藏界面时暂停计时。';
+    : '安装后每 30 分钟自动撒 6 粒鱼食，关闭或隐藏界面时暂停计时。';
   const lines = wrapText(desc, w - 24);
   for (let i = 0; i < Math.min(2, lines.length); i++) txt(lines[i], x + 12, y + 98 + i * 15, { color: '#c4dbe0', shadow: false });
   txt(owned ? '运行中' : '未安装', x + w - 12, y + 128, { align: 'right', color: owned ? '#9ff0b9' : '#8fb4c0', shadow: false });
@@ -508,7 +508,7 @@ function buyFish(species, confirmed = false) {
   state.coins -= def.price;
   const f = addFishTo(state, species, {
     x: rnd(110, 370), y: rnd(Math.max(def.yMin, 96), Math.min(def.yMax, 168)),
-    coinTimer:rnd(7,12),petCooldown:rnd(8,16),xp:0,quality,
+    coinTimer:rnd(14,24),petCooldown:rnd(8,16),xp:0,quality,
     genes: habitat.genes({...(species==='betta' ? habitat.lineage() : {}),temper:pick(['活泼','胆小','亲人','温和'])}),
   });
   ui.coinPulse = 0;

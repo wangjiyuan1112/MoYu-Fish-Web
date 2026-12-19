@@ -46,7 +46,8 @@ function sellPrice(f) {
   const def = SPECIES[f.species];
   if (!def) return 0;
   const q = qualityOf(f);
-  return Math.max(1, Math.round(def.price * q.mult * (BALANCE.saleBase + BALANCE.saleStep * (Math.max(1, f.level) - 1))));
+  // 先以原计价单位取整，确保每个品质和等级的回收价都精确放大。
+  return FISH_PRICE_SCALE * Math.max(1, Math.round(def.price / FISH_PRICE_SCALE * q.mult * (BALANCE.saleBase + BALANCE.saleStep * (Math.max(1, f.level) - 1))));
 }
 
 
@@ -117,7 +118,7 @@ function buyOrEquipTank(id) {
   return true;
 }
 
-/** 自动喂食器：500 金币买断；已安装后点击只提示状态 */
+/** 自动喂食器：50000 金币买断；已安装后点击只提示状态 */
 function buyFeeder() {
   if (state.autoFeeder) {
     notify(`自动喂食器运行中 · 距离下次喂食还有 ${fmtLeft(state.feederTimer)}`, 'info');

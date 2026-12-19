@@ -255,7 +255,7 @@ function addFishTo(s, species, opt = {}) {
     pellet: null,
     faceHold: 0, yaw: 1, pitch: 0, stroke: Math.random(),
     turn: 0, turnFrom: 1, bank: 1, bulk: 1, shade: 0, arcY: 0, arcDepth: 0,
-    coinTimer: opt.coinTimer ?? rnd(6, 12),
+    coinTimer: opt.coinTimer ?? rnd(12, 24),
     petCooldown: opt.petCooldown ?? rnd(7, 14),
     puffTimer: 0,
     bubbleTimer: rnd(4, 10),
@@ -301,10 +301,10 @@ function newGameState(withStarters = true) {
     totalCoins: 0,
   };
   if (!withStarters) return s;
-  addFishTo(s, 'clown', { nickname: '橙橙', coinTimer: 4.5, petCooldown: 6, x: 134, y: 124 });
-  addFishTo(s, 'blue', { nickname: '蓝波', coinTimer: 6.5, petCooldown: 10, x: 239, y: 78 });
-  addFishTo(s, 'yellow', { nickname: '金条', coinTimer: 8.5, petCooldown: 12, x: 367, y: 120 });
-  addFishTo(s, 'betta', { nickname: '流霞', genes: {strain:'绯红'}, coinTimer: 10.5, petCooldown: 14, x: 285, y: 152 });
+  addFishTo(s, 'clown', { nickname: '橙橙', coinTimer: 9, petCooldown: 6, x: 134, y: 124 });
+  addFishTo(s, 'blue', { nickname: '蓝波', coinTimer: 13, petCooldown: 10, x: 239, y: 78 });
+  addFishTo(s, 'yellow', { nickname: '金条', coinTimer: 17, petCooldown: 12, x: 367, y: 120 });
+  addFishTo(s, 'betta', { nickname: '流霞', genes: {strain:'绯红'}, coinTimer: 21, petCooldown: 14, x: 285, y: 152 });
   return s;
 }
 
@@ -379,7 +379,7 @@ function loadState() {
           quality: rawF.quality,
           grow: rawF.grow != null ? clamp(Number(rawF.grow) || 0, 0, GROW_SECONDS) : GROW_SECONDS,
           breedCooldown: sanitizeInt(rawF.breedCooldown, 0, 600, 0),
-          coinTimer: clamp(Number(rawF.coinTimer) || rnd(5, 11), 1.5, 40),
+          coinTimer: clamp(Number(rawF.coinTimer) || rnd(10, 22), 1.5, 80),
           petCooldown: clamp(Number(rawF.petCooldown) || 0, 0, 60),
         });
         if (f) f.level = levelFromXp(xp);

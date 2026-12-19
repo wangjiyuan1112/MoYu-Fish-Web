@@ -11,7 +11,7 @@ const NICK_MAX = 6; // 改名、读档、家谱共用的昵称字数上限
 const FEED_SECONDS = 6 * 3600;   // 6 小时
 const HUNGER_LAST_CALL = FEED_SECONDS - 300; // 剩约 5 分钟时最后提醒一次
 // 商店设备：自动喂食器（界面开着时每 30 分钟自动撒一次鱼食）
-const FEEDER_PRICE = 500;
+const FEEDER_PRICE = 50000;
 const AUTO_FEED_INTERVAL = 1800; // 30 分钟
 const AUTO_FEED_PELLETS = 6;
 // 互动：开心时绕着鼠标快速游一圈 / 孵化后双亲一起游一个心形
@@ -44,24 +44,25 @@ const QUALITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
 // 数据表
 // ------------------------------------------------------------------
 // size：体型等级（1 小 / 2 中小 / 3 大 / 4 巨型 / 5 超巨），掠食者体型至少大 2 档才能吞小鱼
+const FISH_PRICE_SCALE = 20;
 const SPECIES = {
-  clown: { id: 'clown', name: '小丑鱼', price: 12, coin: 1, interval: 16, speed: 32, yMin: 62, yMax: 186, bobRate: 3.2, bobAmp: 1.2, rate: 7.2, size: 1, desc: '精力旺盛的贪吃鬼，哪儿有吃的就往哪儿冲。', names: ['橙橙', '小橘', '条条', '橘座'] },
-  blue: { id: 'blue', name: '蓝吊', price: 20, coin: 1, interval: 17, speed: 29, yMin: 66, yMax: 184, bobRate: 2.6, bobAmp: 1.0, rate: 6.6, size: 1, desc: '记性不太好，但永远记得开饭时间。', names: ['蓝波', '海蓝', '蓝调', '小蓝'] },
-  yellow: { id: 'yellow', name: '黄金吊', price: 20, coin: 1, interval: 16, speed: 25, yMin: 70, yMax: 180, bobRate: 2.1, bobAmp: 1.0, rate: 5.4, size: 1, desc: '明黄色的小太阳，游起来慢悠悠。', names: ['金条', '小黄', '柠柠', '元宝'] },
-  butterfly: { id: 'butterfly', name: '蝴蝶鱼', price: 30, coin: 2, interval: 24, speed: 24, yMin: 62, yMax: 176, bobRate: 2.4, bobAmp: 0.9, rate: 5.0, size: 2, desc: '系着黑眼带的优雅舞者，喜欢啄啄珊瑚。', names: ['蝶蝶', '小斑', '舞舞', '白纱'] },
-  puffer: { id: 'puffer', name: '河豚', price: 40, coin: 2, interval: 22, speed: 19, yMin: 84, yMax: 190, bobRate: 1.9, bobAmp: 1.3, rate: 4.6, size: 2, inedible: true, desc: '一摸就鼓成小球；有毒带刺，掠食者不敢吃它。', names: ['气气', '鼓鼓', '河河', '球球'] },
-  angel: { id: 'angel', name: '神仙鱼', price: 52, coin: 2, interval: 20, speed: 20, yMin: 66, yMax: 178, bobRate: 1.8, bobAmp: 1.1, rate: 4.2, size: 2, desc: '高鳍长尾的皇家选手，游姿从容不迫。', names: ['皇叔', '仙仙', '高鳍', '小皇'] },
-  seahorse: { id: 'seahorse', name: '海马', price: 62, coin: 3, interval: 24, speed: 15, yMin: 108, yMax: 188, bobRate: 1.5, bobAmp: 2.0, rate: 3.0, size: 2, desc: '喜欢贴在海草边发呆，尾巴卷卷的。', names: ['阿海', '卷卷', '小海', '慢慢'] },
-  jelly: { id: 'jelly', name: '水母', price: 76, coin: 3, interval: 22, speed: 11, yMin: 64, yMax: 168, bobRate: 1.3, bobAmp: 2.8, rate: 2.6, size: 2, inedible: true, desc: '半透明的小夜灯，入夜后会发出柔和荧光，没人敢吃它。', names: ['粉云', '果冻', '灯灯', '软软'] },
-  mandarin: { id: 'mandarin', name: '七彩麒麟鱼', price: 92, coin: 3, interval: 19, speed: 21, yMin: 86, yMax: 190, bobRate: 2.2, bobAmp: 1.0, rate: 6.2, size: 2, desc: '全身撞色花纹的「海底宝石」，少见又耀眼。', names: ['彩虹', '麒麟', '花花', '宝石'] },
-  parrot: { id: 'parrot', name: '鹦嘴鱼', price: 74, coin: 3, interval: 20, speed: 22, yMin: 74, yMax: 184, bobRate: 2.2, bobAmp: 1.0, rate: 5.2, size: 2, desc: '蓝绿鳞身配粉橙鳍，爱用鹦鹉喙啃礁石海藻。', names: ['鹦鹦', '翡翠', '小鹦', '彩嘴'] },
-  lantern: { id: 'lantern', name: '灯笼鱼', price: 148, coin: 4, interval: 21, speed: 15, yMin: 84, yMax: 178, bobRate: 1.6, bobAmp: 1.4, rate: 3.6, size: 2, desc: '头顶挂着一盏发光小灯笼，夜里像会游的灯。', names: ['灯灯', '小灯笼', '萤萤', '光光'] },
-  ray: { id: 'ray', name: '鳐鱼', price: 118, coin: 4, interval: 22, speed: 25, yMin: 156, yMax: 196, bobRate: 1.2, bobAmp: 1.2, rate: 4.4, size: 4, desc: '贴着沙地滑翔的温柔大家伙，扇翅膀的节奏很治愈。', names: ['蝠蝠', '飞毯', '宽宽', '滑滑'] },
-  lionfish: { id: 'lionfish', name: '狮子鱼', price: 86, coin: 3, interval: 21, speed: 18, yMin: 80, yMax: 186, bobRate: 1.7, bobAmp: 1.0, rate: 4.2, size: 3, predator: true, desc: '会追猎吞掉小很多的鱼；点它一下可吓停追猎。', names: ['狮狮', '条纹', '毒刺', '王者'] },
-  eel: { id: 'eel', name: '电鳗', price: 176, coin: 5, interval: 24, speed: 19, yMin: 96, yMax: 188, bobRate: 2.6, bobAmp: 1.8, rate: 3.4, size: 3, predator: true, desc: '会追猎吞掉体型很小的鱼；点它一下可吓停追猎。', names: ['电电', '闪电', '长条', '滋滋'] },
-  sunfish: { id: 'sunfish', name: '翻车鱼', price: 238, coin: 6, interval: 26, speed: 11, yMin: 112, yMax: 186, bobRate: 1.2, bobAmp: 1.6, rate: 2.4, size: 5, predator: true, desc: '会一口吞下小鱼的巨型呆萌大鱼；点它一下可吓停追猎。', names: ['圆圆', '呆呆', '大饼', '翻翻'] },
-  betta: { id: 'betta', name: '斗鱼', price: 500, coin: 8, interval: 24, speed: 17, yMin: 71, yMax: 179, bobRate: 1.55, bobAmp: 1.5, rate: 2.65, size: 2, desc: '孔雀蓝的鳞片，绯红的半月长尾。小心和翻车鱼混养。', names: ['流霞', '绯羽', '绫波', '丹青'] },
-  mermaid: { id: 'mermaid', name: '美人鱼', price: 220, coin: 6, interval: 12, speed: 13, yMin: 76, yMax: 176, bobRate: 1.5, bobAmp: 2.2, rate: 3.4, size: 2, inedible: true, secret: true, desc: '传说品质的海底歌姬，只在同种小鱼自动配对时以 1% 概率诞生。', names: ['汐汐', '珍珠', '月歌', '海莉'] },
+  clown: { id: 'clown', name: '小丑鱼', price: FISH_PRICE_SCALE * 12, coin: 1, interval: 32, speed: 32, yMin: 62, yMax: 186, bobRate: 3.2, bobAmp: 1.2, rate: 7.2, size: 1, desc: '精力旺盛的贪吃鬼，哪儿有吃的就往哪儿冲。', names: ['橙橙', '小橘', '条条', '橘座'] },
+  blue: { id: 'blue', name: '蓝吊', price: FISH_PRICE_SCALE * 20, coin: 1, interval: 34, speed: 29, yMin: 66, yMax: 184, bobRate: 2.6, bobAmp: 1.0, rate: 6.6, size: 1, desc: '记性不太好，但永远记得开饭时间。', names: ['蓝波', '海蓝', '蓝调', '小蓝'] },
+  yellow: { id: 'yellow', name: '黄金吊', price: FISH_PRICE_SCALE * 20, coin: 1, interval: 32, speed: 25, yMin: 70, yMax: 180, bobRate: 2.1, bobAmp: 1.0, rate: 5.4, size: 1, desc: '明黄色的小太阳，游起来慢悠悠。', names: ['金条', '小黄', '柠柠', '元宝'] },
+  butterfly: { id: 'butterfly', name: '蝴蝶鱼', price: FISH_PRICE_SCALE * 30, coin: 2, interval: 48, speed: 24, yMin: 62, yMax: 176, bobRate: 2.4, bobAmp: 0.9, rate: 5.0, size: 2, desc: '系着黑眼带的优雅舞者，喜欢啄啄珊瑚。', names: ['蝶蝶', '小斑', '舞舞', '白纱'] },
+  puffer: { id: 'puffer', name: '河豚', price: FISH_PRICE_SCALE * 40, coin: 2, interval: 44, speed: 19, yMin: 84, yMax: 190, bobRate: 1.9, bobAmp: 1.3, rate: 4.6, size: 2, inedible: true, desc: '一摸就鼓成小球；有毒带刺，掠食者不敢吃它。', names: ['气气', '鼓鼓', '河河', '球球'] },
+  angel: { id: 'angel', name: '神仙鱼', price: FISH_PRICE_SCALE * 52, coin: 2, interval: 40, speed: 20, yMin: 66, yMax: 178, bobRate: 1.8, bobAmp: 1.1, rate: 4.2, size: 2, desc: '高鳍长尾的皇家选手，游姿从容不迫。', names: ['皇叔', '仙仙', '高鳍', '小皇'] },
+  seahorse: { id: 'seahorse', name: '海马', price: FISH_PRICE_SCALE * 62, coin: 3, interval: 48, speed: 15, yMin: 108, yMax: 188, bobRate: 1.5, bobAmp: 2.0, rate: 3.0, size: 2, desc: '喜欢贴在海草边发呆，尾巴卷卷的。', names: ['阿海', '卷卷', '小海', '慢慢'] },
+  jelly: { id: 'jelly', name: '水母', price: FISH_PRICE_SCALE * 76, coin: 3, interval: 44, speed: 11, yMin: 64, yMax: 168, bobRate: 1.3, bobAmp: 2.8, rate: 2.6, size: 2, inedible: true, desc: '半透明的小夜灯，入夜后会发出柔和荧光，没人敢吃它。', names: ['粉云', '果冻', '灯灯', '软软'] },
+  mandarin: { id: 'mandarin', name: '七彩麒麟鱼', price: FISH_PRICE_SCALE * 92, coin: 3, interval: 38, speed: 21, yMin: 86, yMax: 190, bobRate: 2.2, bobAmp: 1.0, rate: 6.2, size: 2, desc: '全身撞色花纹的「海底宝石」，少见又耀眼。', names: ['彩虹', '麒麟', '花花', '宝石'] },
+  parrot: { id: 'parrot', name: '鹦嘴鱼', price: FISH_PRICE_SCALE * 74, coin: 3, interval: 40, speed: 22, yMin: 74, yMax: 184, bobRate: 2.2, bobAmp: 1.0, rate: 5.2, size: 2, desc: '蓝绿鳞身配粉橙鳍，爱用鹦鹉喙啃礁石海藻。', names: ['鹦鹦', '翡翠', '小鹦', '彩嘴'] },
+  lantern: { id: 'lantern', name: '灯笼鱼', price: FISH_PRICE_SCALE * 148, coin: 4, interval: 42, speed: 15, yMin: 84, yMax: 178, bobRate: 1.6, bobAmp: 1.4, rate: 3.6, size: 2, desc: '头顶挂着一盏发光小灯笼，夜里像会游的灯。', names: ['灯灯', '小灯笼', '萤萤', '光光'] },
+  ray: { id: 'ray', name: '鳐鱼', price: FISH_PRICE_SCALE * 118, coin: 4, interval: 44, speed: 25, yMin: 156, yMax: 196, bobRate: 1.2, bobAmp: 1.2, rate: 4.4, size: 4, desc: '贴着沙地滑翔的温柔大家伙，扇翅膀的节奏很治愈。', names: ['蝠蝠', '飞毯', '宽宽', '滑滑'] },
+  lionfish: { id: 'lionfish', name: '狮子鱼', price: FISH_PRICE_SCALE * 86, coin: 3, interval: 42, speed: 18, yMin: 80, yMax: 186, bobRate: 1.7, bobAmp: 1.0, rate: 4.2, size: 3, predator: true, desc: '会追猎吞掉小很多的鱼；点它一下可吓停追猎。', names: ['狮狮', '条纹', '毒刺', '王者'] },
+  eel: { id: 'eel', name: '电鳗', price: FISH_PRICE_SCALE * 176, coin: 5, interval: 48, speed: 19, yMin: 96, yMax: 188, bobRate: 2.6, bobAmp: 1.8, rate: 3.4, size: 3, predator: true, desc: '会追猎吞掉体型很小的鱼；点它一下可吓停追猎。', names: ['电电', '闪电', '长条', '滋滋'] },
+  sunfish: { id: 'sunfish', name: '翻车鱼', price: FISH_PRICE_SCALE * 238, coin: 6, interval: 52, speed: 11, yMin: 112, yMax: 186, bobRate: 1.2, bobAmp: 1.6, rate: 2.4, size: 5, predator: true, desc: '会一口吞下小鱼的巨型呆萌大鱼；点它一下可吓停追猎。', names: ['圆圆', '呆呆', '大饼', '翻翻'] },
+  betta: { id: 'betta', name: '斗鱼', price: FISH_PRICE_SCALE * 500, coin: 8, interval: 48, speed: 17, yMin: 71, yMax: 179, bobRate: 1.55, bobAmp: 1.5, rate: 2.65, size: 2, desc: '孔雀蓝的鳞片，绯红的半月长尾。小心和翻车鱼混养。', names: ['流霞', '绯羽', '绫波', '丹青'] },
+  mermaid: { id: 'mermaid', name: '美人鱼', price: FISH_PRICE_SCALE * 220, coin: 6, interval: 24, speed: 13, yMin: 76, yMax: 176, bobRate: 1.5, bobAmp: 2.2, rate: 3.4, size: 2, inedible: true, secret: true, desc: '传说品质的海底歌姬，只在同种小鱼自动配对时以 1% 概率诞生。', names: ['汐汐', '珍珠', '月歌', '海莉'] },
 };
 const SPECIES_ORDER = ['clown', 'blue', 'yellow', 'butterfly', 'puffer', 'angel', 'seahorse', 'jelly', 'mandarin', 'parrot', 'lantern', 'ray', 'lionfish', 'eel', 'sunfish', 'betta'];
 const SHOP_SPECIES = SPECIES_ORDER; // 美人鱼不可购买，只通过繁殖获得
@@ -69,18 +70,18 @@ const PREDATOR_IDS = SPECIES_ORDER.filter((id) => SPECIES[id].predator);
 
 // 装饰：全部重新设计，参考热门水草造景（沉木莫斯 / Iwagumi 岩组 / 荷兰草缸 / 假山叠石 / 模型入缸）
 const DECOR_DEFS = [
-  { id: 'coral', name: '珊瑚花园', price: 26, desc: '鹿角珊瑚配管状珊瑚和海葵，礁石底座。' },
-  { id: 'kelp', name: '海草森林', price: 30, desc: '高大的海带随水流摇摆，是小鱼的避风港。' },
-  { id: 'bubbler', name: '气泡石', price: 34, desc: '咕噜咕噜不停冒泡，自带治愈白噪音。' },
-  { id: 'clam', name: '珍珠贝', price: 46, desc: '半张着壳晒太阳，珍珠会一闪一闪发光。' },
-  { id: 'carpet', name: '矮珍珠草毯', price: 78, desc: '一片会冒珍珠气泡的鲜绿草毯，铺在沙面上。' },
-  { id: 'iwagumi', name: '石山岩组', price: 108, desc: '一大两小三块青龙石配草皮，经典 Iwagumi 岩组。' },
-  { id: 'mossTree', name: '莫斯树桩', price: 128, desc: '老树桩顶着蓬松莫斯冠，气根垂在水中。' },
-  { id: 'holland', name: '荷兰花圃', price: 148, desc: '红橙粉紫十丛有茎草，热闹的荷兰式草缸。' },
-  { id: 'driftwood', name: '沉木拱桥', price: 168, desc: '深褐沉木盘成拱桥，枝头爬满亮绿莫斯。' },
-  { id: 'bigBranch', name: '巨枝沉木', price: 198, desc: '斜贯鱼缸的粗壮沉木，多级大枝挂满莫斯。' },
-  { id: 'rockery', name: '假山叠石', price: 238, desc: '三层叠石假山，带洞穴、小瀑布和苔藓。' },
-  { id: 'gundam', name: '沉没探机', price: 298, desc: '半埋在沙里的机体残骸，锈蚀青苔，夜里电子眼还会发光。' },
+  { id: 'coral', name: '珊瑚花园', price: 2600, desc: '鹿角珊瑚配管状珊瑚和海葵，礁石底座。' },
+  { id: 'kelp', name: '海草森林', price: 3000, desc: '高大的海带随水流摇摆，是小鱼的避风港。' },
+  { id: 'bubbler', name: '气泡石', price: 3400, desc: '咕噜咕噜不停冒泡，自带治愈白噪音。' },
+  { id: 'clam', name: '珍珠贝', price: 4600, desc: '半张着壳晒太阳，珍珠会一闪一闪发光。' },
+  { id: 'carpet', name: '矮珍珠草毯', price: 7800, desc: '一片会冒珍珠气泡的鲜绿草毯，铺在沙面上。' },
+  { id: 'iwagumi', name: '石山岩组', price: 10800, desc: '一大两小三块青龙石配草皮，经典 Iwagumi 岩组。' },
+  { id: 'mossTree', name: '莫斯树桩', price: 12800, desc: '老树桩顶着蓬松莫斯冠，气根垂在水中。' },
+  { id: 'holland', name: '荷兰花圃', price: 14800, desc: '红橙粉紫十丛有茎草，热闹的荷兰式草缸。' },
+  { id: 'driftwood', name: '沉木拱桥', price: 16800, desc: '深褐沉木盘成拱桥，枝头爬满亮绿莫斯。' },
+  { id: 'bigBranch', name: '巨枝沉木', price: 19800, desc: '斜贯鱼缸的粗壮沉木，多级大枝挂满莫斯。' },
+  { id: 'rockery', name: '假山叠石', price: 23800, desc: '三层叠石假山，带洞穴、小瀑布和苔藓。' },
+  { id: 'gundam', name: '沉没探机', price: 29800, desc: '半埋在沙里的机体残骸，锈蚀青苔，夜里电子眼还会发光。' },
 ];
 // 旧版已下架的造景：读档时按原价退还金币
 const LEGACY_DECOR_PRICES = { statue: 68, crownGrass: 128 };
