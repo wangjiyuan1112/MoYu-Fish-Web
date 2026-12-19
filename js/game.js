@@ -216,6 +216,7 @@ function addFishTo(s, species, opt = {}) {
     : clamp(opt.sinceFed ?? (opt.fullness != null ? (1 - opt.fullness / 100) * FEED_SECONDS : 0), 0, FEED_SECONDS);
   const f = {
     uid: opt.uid || globalThis.crypto?.randomUUID?.() || 'f' + Math.random().toString(36).slice(2) + Date.now().toString(36),
+    mates: new WeakSet(),
     parents: Array.isArray(opt.parents) ? opt.parents.filter(id => typeof id === 'string').slice(0, 2) : [],
     genes: window.AQHabitat.genes(opt.genes),
     born: Number.isFinite(opt.born) && opt.born>0 && opt.born<=Date.now() ? opt.born : Date.now(),
@@ -393,6 +394,7 @@ function loadState() {
     const seconds = elapsed + s.foodRegen;
     s.food = Math.min(s.foodMax, s.food + Math.floor(seconds / FOOD_PERIOD));
     s.foodRegen = s.food < s.foodMax ? seconds % FOOD_PERIOD : 0;
+    restorePairs(s,d.pairs);
     restoreSeen(s, d.seen);
     return s;
   } catch {
@@ -407,6 +409,7 @@ function snapshot() {
       ocean:state.ocean, family:state.family, strains:state.strains, seen:state.seen,
       v: 2, lowPower, qualityFx:state.qualityFx??2, layouts: state.layouts, layoutIndex: state.layoutIndex,
       chestWait: chest.active ? CHEST_FIRST_DELAY : chest.timer,
+      pairs: savedPairs(state),
       nests: breedings.filter(b => state.fish.includes(b.a) && state.fish.includes(b.b) && !b.a.dead && !b.b.dead)
         .map(b => ({ a: b.a.uid, b: b.b.uid, age: b.age, mermaid: b.mermaid, x: b.x, y: b.y })),
       coins: state.coins,
@@ -2930,7 +2933,7 @@ const HELP_SHARED = [
   '亲密度五档：陌生、熟悉、亲近、喜爱、挚友。',
   '安全饱腹时手喂也加亲密度，过饱后再喂就不加。',
   '过饱会鼓肚减速，连吃四粒会撑死，可点捞或一键捞走。',
-  '断粮六小时会虚弱。同种成鱼配对后，双亲一起游心形。',
+  '断粮六小时会虚弱。同一对鱼只能配对一次，可换伴。',
   '鱼苗一分钟长大。品质越高越值钱，约 1% 是美人鱼。',
   '海洋奇遇：巨鲸、海豚、水母、珍珠、海流和寄居蟹。',
   '图鉴收藏奇遇、斗鱼色系、家谱和陪伴，新解锁会亮小红点。',

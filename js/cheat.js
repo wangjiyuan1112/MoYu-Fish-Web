@@ -586,7 +586,10 @@
       pair.push(added);
     }
     if (pair.length < 2) throw new Error('无法凑齐两条亲鱼');
-    for (const f of pair.slice(0, 2)) {
+    const first=pair.find(a=>pair.some(b=>a!==b && !a.mates.has(b)));
+    if (!first) throw new Error('这些鱼已经两两配对过了，请换一条同种鱼');
+    pair=[first,pair.find(b=>b!==first && !first.mates.has(b))];
+    for (const f of pair) {
       f.grow = GROW_SECONDS;
       f.breedCooldown = 0;
       f.sinceFed = 0;

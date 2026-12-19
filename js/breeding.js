@@ -30,6 +30,37 @@ function growthStage(f) {
 function breedingFor(species) {
   return breedings.find((b) => b.species === species) || null;
 }
+// 只保留仍在主缸或寄养中的配对，离缸的鱼不会被同伴长期引用。
+function markPair(a,b) {
+  a.mates.add(b);
+  b.mates.add(a);
+}
+
+function savedPairs(s) {
+  const fish=[...s.fish,...s.reserve];
+  const pairs=[];
+  for(let i=0;i<fish.length;i++) {
+    for(let j=i+1;j<fish.length;j++) {
+      if(fish[i].mates.has(fish[j])) pairs.push([fish[i].uid,fish[j].uid]);
+    }
+  }
+  return pairs;
+}
+
+function restorePairs(s,pairs) {
+  const byId=new Map([...s.fish,...s.reserve].map(f=>[f.uid,f]));
+  function restore(x,y) {
+    const a=byId.get(x), b=byId.get(y);
+    if(a && b && a!==b && a.species===b.species) markPair(a,b);
+  }
+  if(Array.isArray(pairs)) {
+    for(const pair of pairs) if(Array.isArray(pair)) restore(pair[0],pair[1]);
+  }
+  // 旧档从家谱与未完成的孕育补齐。读档续孵不经过新配对筛选。
+  for(const child of s.family) restore(child.parents[0],child.parents[1]);
+  for(const nest of s.nests) if(nest) restore(nest.a,nest.b);
+}
+
 function breedReadyFish(species) {
   return state.fish.filter(
     (f) => f.species === species && !f.dead && isGrown(f) && f.breedCooldown <= 0 && f.fullness >= BREED_MIN_FULLNESS
@@ -54,12 +85,14 @@ function startBreeding(species, opt = {}) {
     let bestD = Infinity;
     for (let i = 0; i < ready.length; i++) {
       for (let j = i + 1; j < ready.length; j++) {
+        if (ready[i].mates.has(ready[j])) continue;
         const d = dist2(ready[i].x, ready[i].y, ready[j].x, ready[j].y);
         if (d < bestD) { bestD = d; a = ready[i]; b = ready[j]; }
       }
     }
   }
-  if (!a || !b) return null;
+  if (!a || !b || a===b || a.mates.has(b)) return null;
+  markPair(a,b);
   a.breedCooldown = BREED_COOLDOWN;
   b.breedCooldown = BREED_COOLDOWN;
   for (const p of [a, b]) { p.joy = null; p.heartEv = null; }
@@ -88,6 +121,7 @@ function startBreeding(species, opt = {}) {
   addToast(`${a.nickname} 和 ${b.nickname} 看对眼了～正在孕育小宝宝（约 ${Math.ceil(ev.dur)} 秒）`, 2.8);
   AUDIO.sfx('breed');
   markDirty();
+  saveNow();
   return ev;
 }
 
