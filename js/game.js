@@ -292,6 +292,7 @@ function newGameState(withStarters = true) {
     decorOwned: emptyDecor(),  // 已购买的装饰（收起来后仍保留拥有权，可免费再摆上）
     tank: 'classic',
     tanks: ['classic'],
+    aerator: false,
     autoFeeder: false,          // 是否已购买自动喂食器
     feederTimer: AUTO_FEED_INTERVAL, // 距离下次自动喂食的秒数
     muted: false,
@@ -337,6 +338,7 @@ function loadState() {
     const savedTank = TANK_IDS.includes(d.tank) ? d.tank : 'classic';
     if (!s.tanks.includes(savedTank)) s.tanks.push(savedTank);
     s.tank = savedTank;
+    s.aerator = d.aerator === true;
     s.autoFeeder = Boolean(d.autoFeeder);
     const savedFeederTimer = Number(d.feederTimer);
     s.feederTimer = s.autoFeeder
@@ -414,6 +416,7 @@ function snapshot() {
       decorOwned: state.decorOwned,
       tank: state.tank || 'classic',
       tanks: state.tanks || ['classic'],
+      aerator: Boolean(state.aerator),
       autoFeeder: Boolean(state.autoFeeder),
       feederTimer: Math.round(clamp(Number(state.feederTimer) || 0, 0, AUTO_FEED_INTERVAL) * 10) / 10,
       muted: state.muted,
@@ -2590,6 +2593,17 @@ function drawScene() {
   flushStatuses();
   shrimp.draw(ctx, WORLD.shrimpFloor, t, WORLD.drawShrimp, CREATURE_SCALE);
   drawFeeder();
+  if (state.aerator) {
+    const pumpX=state.tank==='royal'?44:16;
+    ctx.drawImage(SP.EXTRA.aerator,pumpX,28,21,14);
+    ctx.save();
+    for (let i=0;i<3;i++) {
+      const phase=(t*.55+i/3)%1;
+      ctx.globalAlpha=.8*Math.sin(phase*Math.PI);
+      ctx.drawImage(ICONS.bubble,pumpX+8+1.6*Math.sin(phase*6+i),61-21*phase,5,5);
+    }
+    ctx.restore();
+  }
   WORLD.drawLighting(ctx, light, t);
   drawNightGlow();
   drawOcean(true);
@@ -2924,12 +2938,12 @@ const HELP_SHARED = [
 ];
 const HELP_ITEMS = [
   ...HELP_SHARED,
-  '商店有 16 种鱼、12 件造景和喂食器。白天模式暂停蓝眼泪与宝箱。',
+  '商店有 16 种鱼、20 件造景、9 款缸和两种设备。白天模式暂停蓝眼泪与宝箱。',
 ];
 // 网页分享版：没有托盘 / 拖拽，换成浏览器里成立的说明
 const HELP_ITEMS_WEB = [
   ...HELP_SHARED,
-  '商店可买鱼、造景和鱼缸。白天模式暂停蓝眼泪。点「⋯」开菜单。',
+  '商店有 20 件造景和 9 款缸。打氧机可提高鱼苗品质。',
 ];
 function helpItems() { return isDesktop ? HELP_ITEMS : HELP_ITEMS_WEB; }
 
@@ -3277,6 +3291,7 @@ function drawUI() {
 // 交互动作
 // ==================================================================
 function openShop(tab) {
+  decorPage=0;
   shopOpened=t; portraitHover=null;
   management='sell'; managementPage=0; previewKey=null; previewMode=false;
   ui.modal = 'shop';
@@ -3405,6 +3420,7 @@ function performAction(id) {
   if (!id) return;
   if (id.startsWith('pal:')) { companionAction(id.slice(4)); return; }
   if (id.startsWith('book:')) { bookAction(id.slice(5)); return; }
+  if (id==='decorPage') { decorPage=1-decorPage; ui.shopMsg=null; return; }
   if (id==='filter') { category=(category+1)%categories.length; return; }
   if (id==='sort') { sorting=(sorting+1)%sorts.length; return; }
   if (id==='mode') { previewMode=!previewMode; return; }
@@ -3433,7 +3449,8 @@ function performAction(id) {
     AUDIO.sfx('close');
     return;
   }
-  if (id.startsWith('device:')) { buyFeeder(); return; }
+  if (id === 'device:aerator') { buyAerator(); return; }
+  if (id === 'device:feeder') { buyFeeder(); return; }
   if (id.startsWith('tank:')) { buyOrEquipTank(id.slice(5)); return; }
   if (id.startsWith('tab:')) {
     const tab = id.slice(4);
@@ -3951,10 +3968,10 @@ function renderSheet() {
     cells.push(sp.frames[0]);
     if (id === 'puffer') cells.push(sp.puff[0]);
   }
-  for (const k of ['coralGarden', 'bubbler', 'clam', 'iwagumi', 'driftwood', 'carpet', 'mossTree', 'holland', 'bigBranch', 'rockery', 'gundam']) cells.push(DECOR_SPR[k]);
+  for (const def of DECOR_DEFS) cells.push(decorPreview(def).sprite);
   cells.push(craft.coin,craft.food,ICONS.heart);
-  cells.push(SP.EXTRA.chest,SP.EXTRA.feeder,DECOR_SPR.kelp);
-  const cols = 6, cw = 80, ch = 45;
+  cells.push(SP.EXTRA.chest,SP.EXTRA.feeder,SP.EXTRA.aerator);
+  const cols = 8, cw = 60, ch = 45;
   cells.forEach((c, i) => {
     const col = i % cols, row = Math.floor(i / cols);
     const cx = col * cw + cw / 2, cy = row * ch + ch / 2;

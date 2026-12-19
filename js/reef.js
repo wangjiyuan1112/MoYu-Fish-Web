@@ -51,6 +51,11 @@
       id: 'electronic', shape: 'electronic', name: '电子缸', price: 52000,
       desc: '深蓝合金嵌入冰青与珊瑚色灯带，缸底点缀鱼纹。',
     },
+    jade: {id:'jade',shape:'jade',name:'青瓷缸',price:68000,desc:'青釉配金线，底座刻有层叠海浪。'},
+    sakura: {id:'sakura',shape:'sakura',name:'樱花缸',price:98000,desc:'粉釉边框点缀樱花与金色花蕊。'},
+    star: {id:'star',shape:'star',name:'星夜缸',price:168000,desc:'靛青缸沿镶着银星与星座连线。'},
+    brass: {id:'brass',shape:'brass',name:'潜航缸',price:288000,desc:'旧铜铆钉、舷窗和深海蓝钢板。'},
+    royal: {id:'royal',shape:'royal',name:'黄金鱼缸',price:1000000,desc:'红宝石王冠与金翼，缸沿流光闪烁，金粉随水升起。'},
   };
 
 
@@ -84,6 +89,39 @@
     }
   }
   const craft=window.AQCraft;
+  function royalLight(ctx,t){
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    for(const side of [0,1]){
+      ctx.save();ctx.translate(side?480:0,0);if(side)ctx.scale(-1,1);
+      const x=240-(t*64)%320;
+      const shine=ctx.createLinearGradient(x-20,250,x+18,268);
+      shine.addColorStop(0,'#ffcc4400');shine.addColorStop(.5,'#fff6a67d');shine.addColorStop(1,'#ffcc4400');
+      ctx.fillStyle=shine;ctx.fillRect(1,251,222,16);
+      for(let i=0;i<14;i++){
+        const age=(t*.22+i*.618+side*.3)%1;
+        ctx.globalAlpha=.76*sin(Math.PI*age);
+        ctx.fillStyle='#ffdf68';
+        ctx.beginPath();ctx.arc(12+i*15+4*sin(t+i),251-age*(12+19*rand(i)),.55+rand(i+42),0,Math.PI*2);ctx.fill();
+      }
+      for(let i=0;i<9;i++){
+        const a=Math.max(0,sin(t*2.1+side*2+i*4.18))**8;
+        if(a<.03)continue;
+        const u=i===0?220:i<5?32+46*(i-1):6;
+        const v=i===0?230:i<5?260:49+(i-5)*55;
+        ctx.save();ctx.translate(u,v);ctx.globalAlpha=a;
+        ctx.scale(.5+a*.65,.5+a*.65);
+        ctx.fillStyle='#fffcca';
+        ctx.beginPath();ctx.moveTo(0,-9);ctx.lineTo(1,-1);ctx.lineTo(7,0);ctx.lineTo(1,1);ctx.lineTo(0,9);ctx.lineTo(-1,1);ctx.lineTo(-7,0);ctx.lineTo(-1,-1);ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    const halo=ctx.createRadialGradient(240,235,0,240,235,28);
+    halo.addColorStop(0,'#ffd55766');halo.addColorStop(1,'#ffad1200');
+    ctx.globalAlpha=.68+.26*sin(t*2);ctx.fillStyle=halo;ctx.fillRect(212,207,56,56);
+    ctx.restore();
+  }
   const frames=Object.fromEntries(Object.keys(TANKS).map(id=>[id,craft.frame(id,TANK_VIEW)]));
 
   // 岩石轮廓用每张底图的原始像素坐标，草根和沙面使用鱼缸逻辑坐标。
@@ -465,6 +503,7 @@
       ctx.fillRect(11,27,.7,217);ctx.fillRect(468,27,.7,217);
       ctx.restore();
       ctx.drawImage(frames[style.id],0,0,480,270);
+      if(style.id==='royal') royalLight(ctx,t);
       for(const side of [0,1]){
         ctx.save();ctx.translate(side?480:0,0);if(side)ctx.scale(-1,1);
         const gleam=ctx.createLinearGradient(0,244,18,263);

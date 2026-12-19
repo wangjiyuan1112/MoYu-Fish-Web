@@ -145,60 +145,31 @@ function drawSellCard(f, idx, y0) {
 }
 
 function drawTankCard(style, idx, y0) {
-  const x = SHOP.x + 12 + idx * 104, y = y0, w = 100, h = 88;
-  const id = 'tank:' + style.id;
-  const hov = ui.hover === id;
-  const owned = state.tanks.includes(style.id);
-  const current = state.tank === style.id;
-  cardFrame(x, y, w, h, hov);
-  WORLD.drawPreview(ctx,style.id,x+6,y+4,88,50);
-  txt(style.name, x + w / 2, y + 58, { align: 'center', color: hov ? '#fff5d6' : '#e2f1f4' });
-  if (current) {
-    txt('使用中', x + w / 2, y + 72, { align: 'center', color: '#9ff0b9', shadow: false });
-  } else if (owned) {
-    txt('点击换上', x + w / 2, y + 72, { align: 'center', color: '#9fd8ff', shadow: false });
-  } else {
-    drawPrice(x + w / 2, y + 72, style.price, state.coins >= style.price);
-  }
-  addHot(id, x, y, w, h);
+  const x=SHOP.x+12+idx%3*139, y=y0+Math.floor(idx/3)*53;
+  const id='tank:'+style.id, owned=state.tanks.includes(style.id);
+  cardFrame(x,y,135,50,ui.hover===id);
+  WORLD.drawPreview(ctx,style.id,x+4,y+8,60,34);
+  txt(style.name,x+99,y+9,{align:'center',color:'#ffeab5'});
+  if(owned) txt(state.tank===style.id?'使用中':'点击换上',x+99,y+28,{align:'center',color:'#9ff0b9'});
+  else drawPrice(x+99,y+28,style.price,state.coins>=style.price);
+  addHot(id,x,y,135,50);
 }
 
-function drawFeederCard(y0) {
-  const x = SHOP.x + 12, y = y0, w = SHOP.w - 24, h = 148;
-  const id = 'device:feeder';
-  const hov = ui.hover === id;
-  const owned = Boolean(state.autoFeeder);
-  cardFrame(x, y, w, h, hov);
-  // 左侧设备预览
-  craft.box(ctx,x+8,y+10,92,76,4,craft.brass);
-  craft.box(ctx,x+9,y+11,90,74,3,craft.deep);
-  ctx.fillStyle = 'rgba(160,235,255,0.10)';
-  ctx.fillRect(x + 12, y + 16, 36, 2);
-  ctx.fillRect(x + 58, y + 44, 30, 2);
-  ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(FEEDER_SPR, x + 28, y + 24, 52, 39);
-  ctx.restore();
-  if (owned && Math.sin(t * 3.2) > -0.3) {
-    ctx.fillStyle = '#b6ffd0';
-    ctx.fillRect(x + 28 + 16 * 2 + 2, y + 24 + 6 * 2, 3, 3);
-  }
-  txt('自动喂食器', x + 112, y + 11, { size: 24, color: hov ? '#fff5d6' : '#ffe7a8' });
-  txt(owned ? '已安装 · 自动运行中' : '商店设备 · 每 30 分钟自动喂食', x + 112, y + 41, { color: owned ? '#9ff0b9' : '#bfeaff', shadow: false });
-  if (owned) {
-    txt(`下次喂食：${fmtLeft(state.feederTimer)} 后`, x + 112, y + 62, { color: '#ffe36a' });
-    txt(`每 ${AUTO_FEED_PELLETS} 粒 / 30 分钟 · 不消耗鱼食库存`, x + 112, y + 78, { color: '#9fc6d2', shadow: false });
-  } else {
-    drawPrice(x + 126, y + 62, FEEDER_PRICE, state.coins >= FEEDER_PRICE);
-    txt(state.coins >= FEEDER_PRICE ? '点击卡片购买并安装' : `金币不足（还差 ${FEEDER_PRICE - state.coins}）`, x + 112, y + 78, { color: state.coins >= FEEDER_PRICE ? '#9ff0b9' : '#ffad9f', shadow: false });
-  }
-  const desc = owned
-    ? '界面开着时自动计时，每 30 分钟向缸里撒 6 粒鱼食，小鱼会自己来吃；关闭或隐藏界面后计时暂停。'
-    : '安装后每 30 分钟自动撒 6 粒鱼食，关闭或隐藏界面时暂停计时。';
-  const lines = wrapText(desc, w - 24);
-  for (let i = 0; i < Math.min(2, lines.length); i++) txt(lines[i], x + 12, y + 98 + i * 15, { color: '#c4dbe0', shadow: false });
-  txt(owned ? '运行中' : '未安装', x + w - 12, y + 128, { align: 'right', color: owned ? '#9ff0b9' : '#8fb4c0', shadow: false });
-  addHot(id, x, y, w, h);
+let decorPage=0;
+function drawDeviceCard(y,pump) {
+  const x=SHOP.x+12,w=SHOP.w-24;
+  const id=pump?'device:aerator':'device:feeder';
+  const owned=pump?state.aerator:state.autoFeeder;
+  const price=pump?AERATOR_PRICE:FEEDER_PRICE;
+  cardFrame(x,y,w,76,ui.hover===id);
+  ctx.drawImage(pump?SP.EXTRA.aerator:FEEDER_SPR,x+14,y+19,52,38);
+  txt(pump?'打氧机':'自动喂食器',x+82,y+10,{color:'#ffe3a0',size:15});
+  if(owned) txt('运行中',x+w-16,y+12,{align:'right',color:'#9ff0b9'});
+  else drawPrice(x+w-52,y+12,price,state.coins>=price);
+  txt(pump?'繁殖时，常规鱼苗更容易获得高品质。':'每 30 分钟自动撒 6 粒鱼食，隐藏时暂停计时。',x+82,y+33);
+  txt(pump?'双亲均为普通时，常规鱼苗的史诗概率由 15% 升至 18%。':
+    owned?'下次投喂还需 '+fmtLeft(state.feederTimer):'点击购买，安装后自动运行。',x+82,y+52,{color:'#a4dbcf',size:11});
+  addHot(id,x,y,w,76);
 }
 
 const SHOP_TABS = [
@@ -308,9 +279,11 @@ function drawShop() {
     keys.forEach((key,i)=>drawShopCard(i,key));
     if (!keys.length) txt('暂无符合条件的鱼',240,135,{align:'center'});
   } else if (ui.shopTab === 'decor') {
-    const y0 = y + 61; // 73，与小鱼页不同的网格（3 行 × 5 列）
-    for (let i = 0; i < DECOR_DEFS.length; i++) {
-      const def = DECOR_DEFS[i];
+    drawTab('decorPage',x+147,y+10,139,decorPage?'‹ 返回经典  2/2':'远航新品  1/2 ›',false);
+    const y0=y+61;
+    const items=decorPage?DECOR_DEFS.slice(12):DECOR_DEFS.slice(0,12);
+    for(let i=0;i<items.length;i++){
+      const def=items[i];
       const placed = Boolean(state.decor[def.id]);
       const owned = decorOwned(def.id);
       const affordable = !owned && state.coins >= def.price;
@@ -333,20 +306,10 @@ function drawShop() {
       alive.slice(start,start+MANAGEMENT_PAGE_SIZE).forEach((f,i)=>drawSellCard(f,i,y0));
     }
   } else if (ui.shopTab === 'tank') {
-    const y0 = y + 64;
-    const order = ['classic', 'glass', 'modern', 'electronic'].filter((id) => WORLD.TANKS[id]);
-    for (const id of order) drawTankCard(WORLD.TANKS[id], order.indexOf(id), y0);
-    // 当前/悬停缸体说明面板
-    const focus = ui.hover && ui.hover.startsWith('tank:') ? WORLD.TANKS[ui.hover.slice(5)] : tankStyle();
-    const ix = x + 12, iy = y + 170, iw = w - 24, ih = 48;
-    craft.card(ctx, ix, iy, iw, ih, false);
-    ctx.drawImage(ICONS.sparkle, ix + 9, iy + 9, 7, 7);
-    const owned = state.tanks.includes(focus.id);
-    txt(`${focus.name} · ${state.tank === focus.id ? '使用中' : owned ? '已拥有' : `售价 ${focus.price} 金币`}`, ix + 21, iy + 6, { color: '#ffe08a' });
-    const lines = wrapText(focus.desc, iw - 22);
-    for (let i = 0; i < Math.min(2, lines.length); i++) txt(lines[i], ix + 10, iy + 24 + i * 14, { color: '#b9d7df' });
+    TANK_IDS.forEach((id,i)=>drawTankCard(WORLD.TANKS[id],i,y+62));
   } else if (ui.shopTab === 'device') {
-    drawFeederCard(y + 61);
+    drawDeviceCard(y+62,false);
+    drawDeviceCard(y+143,true);
   }
 
   // 页脚：默认操作提示 / 悬停物品说明 / 操作反馈
@@ -393,7 +356,9 @@ function drawShop() {
     const def = WORLD.TANKS[ui.hover.slice(5)];
     footer = `${def.name}：${def.desc}`;
     fcolor = '#d7e9ec';
-  } else if (ui.hover && ui.hover.startsWith('device:')) {
+  } else if (ui.hover === 'device:aerator') {
+    footer = state.aerator?'打氧机运行中 · 美人鱼概率仍为 1%':'点击安装打氧机 · 永久生效 · 美人鱼概率仍为 1%';
+  } else if (ui.hover === 'device:feeder') {
     footer = state.autoFeeder
       ? `自动喂食器 · 运行中 · 下次喂食 ${fmtLeft(state.feederTimer)} 后 · 界面开着时每 30 分钟自动撒 6 粒鱼食`
       : `自动喂食器 · 售价 ${FEEDER_PRICE} 金币 · 界面开着时每 30 分钟自动撒 6 粒鱼食`;
@@ -408,9 +373,7 @@ function drawShop() {
   } else if (ui.shopTab === 'sell') {
     footer = management!=='sell' ? `主缸 ${fishCount()}/${FISH_CAP} · 寄养 ${state.reserve.length}/${RESERVE_CAP} · 寄养暂停成长、饥饿、繁殖和收益` : `点卡片先选中，再点确认才出售 · 品质越高越值钱 · 鱼苗长大才能卖`;
   } else if (ui.shopTab === 'device') {
-    footer = state.autoFeeder
-      ? `自动喂食器运行中 · 下次喂食 ${fmtLeft(state.feederTimer)} 后 · 界面开着时每 30 分钟自动喂食`
-      : `设备 · 自动喂食器 ${FEEDER_PRICE} 金币 · 界面开着时每 30 分钟自动撒 6 粒鱼食`;
+    footer = '设备买断后自动安装，两台设备可同时运行';
   } else {
     footer = `点已拥有的鱼缸换上 · 没拥有的花金币买下并换上`;
   }

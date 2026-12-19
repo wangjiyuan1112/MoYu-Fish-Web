@@ -401,7 +401,8 @@
           if (!state.tanks.includes(tid)) state.tanks.push(tid);
         }
         state.autoFeeder = true;
-        return '已解锁全部 12 件装饰、4 款鱼缸与喂食器';
+        state.aerator = true;
+        return '已解锁全部 20 件装饰、9 款鱼缸与两种设备';
       })),
     );
 

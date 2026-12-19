@@ -11,6 +11,8 @@ const NICK_MAX = 6; // 改名、读档、家谱共用的昵称字数上限
 const FEED_SECONDS = 6 * 3600;   // 6 小时
 const HUNGER_LAST_CALL = FEED_SECONDS - 300; // 剩约 5 分钟时最后提醒一次
 // 商店设备：自动喂食器（界面开着时每 30 分钟自动撒一次鱼食）
+const AERATOR_PRICE = 68000;
+const AERATOR_BOOST = .03;
 const FEEDER_PRICE = 50000;
 const AUTO_FEED_INTERVAL = 1800; // 30 分钟
 const AUTO_FEED_PELLETS = 6;
@@ -82,6 +84,14 @@ const DECOR_DEFS = [
   { id: 'bigBranch', name: '巨枝沉木', price: 19800, desc: '斜贯鱼缸的粗壮沉木，多级大枝挂满莫斯。' },
   { id: 'rockery', name: '假山叠石', price: 23800, desc: '三层叠石假山，带洞穴、小瀑布和苔藓。' },
   { id: 'gundam', name: '沉没探机', price: 29800, desc: '半埋在沙里的机体残骸，锈蚀青苔，夜里电子眼还会发光。' },
+  { id:'conch', name:'星砂海螺', price:5800, desc:'一颗橙红海星倚着桃色海螺。' },
+  { id:'fan', name:'紫霞海扇', price:8600, desc:'细密的紫色枝条在礁石上铺成一面扇。' },
+  { id:'amphora', name:'古港陶罐', price:11600, desc:'海草从沉睡的双耳陶罐中长出。' },
+  { id:'anchor', name:'锈铜船锚', price:15600, desc:'旧缆绳缠绕着覆满青苔的铜锚。' },
+  { id:'quartz', name:'潮汐晶簇', price:20800, desc:'蓝绿晶柱从管珊瑚之间探出。' },
+  { id:'temple', name:'白石神殿', price:26800, desc:'三根白石柱托起长满苔藓的残檐。' },
+  { id:'beacon', name:'落日灯塔', price:32800, desc:'红白相间的灯塔守着金色灯火。' },
+  { id:'wreck', name:'沉帆号', price:39800, desc:'断桅半帆，船舷下住着一丛珊瑚。' },
 ];
 // 旧版已下架的造景：读档时按原价退还金币
 const LEGACY_DECOR_PRICES = { statue: 68, crownGrass: 128 };

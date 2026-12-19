@@ -32,10 +32,17 @@
     ['rockery',140,108,721,732,362,348],
     ['gundam',112,100,1086,708,362,372],
   ];
-  const atlas = new Image();
-  atlas.src = 'decor.webp';
-  const decorReady = atlas.decode().then(() => {
-    for (const [id,w,h,x,y,sw,sh] of regions) {
+  const voyage = [
+    ['conch',38,29,15,90,417,325], ['fan',67,62,450,19,434,417],
+    ['amphora',43,43,891,15,424,417], ['anchor',49,55,1351,6,393,427],
+    ['quartz',48,45,17,460,404,401], ['temple',84,74,444,444,435,421],
+    ['beacon',49,58,921,441,366,426], ['wreck',92,77,1344,442,416,423],
+  ];
+  async function loadDecor(file, cells) {
+    const atlas = new Image();
+    atlas.src = file;
+    await atlas.decode();
+    for (const [id,w,h,x,y,sw,sh] of cells) {
       const img = newCanvas(sw,sh);
       img.logicalW=w;
       img.logicalH=h;
@@ -53,7 +60,15 @@
       pen.fillRect(0,0,sw,sh);
       DECOR[id]=img;
     }
-  });
+  }
+  const decorReady = Promise.all([loadDecor('decor.webp',regions),loadDecor('voyage.webp',voyage)]);
+  EXTRA.aerator=make(30,20,({box,oval,stroke})=>{
+    box(0,2,30,17,5,'#123748');box(1,2,28,14,4,'#489598');
+    box(2,1,26,12,4,'#bce7dc');box(4,3,15,8,3,'#174e62');
+    for(const x of [7,11,15])stroke('#6cc8bf',1.2,'M'+x+' 5v4');
+    oval(23,7,3.5,3.5,'#256074');oval(23,7,2,2,'#ffcf66');
+    box(11,15,8,5,1,'#d6994a');box(11,15,8,2,1,'#ffe3a0');
+  },4);
   EXTRA.chest=make(28,22,({box,fill,stroke,oval})=>{
     box(1,1,26,20,4,'#452d2b');box(2,2,24,17,3,'#a24e2e');
     fill('#d88241','M2 8V6Q2 2 7 2H21Q26 2 26 7L19 5 11 6Z');

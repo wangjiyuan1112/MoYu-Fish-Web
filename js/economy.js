@@ -15,7 +15,7 @@ function rollMermaid() {
 /** 宝宝品质在父母较高品质附近浮动，偶尔变异升阶（普通<稀有<史诗，传说只属于美人鱼） */
 function rollChildQuality(qa, qb) {
   const base = Math.max(QUALITY_ORDER.indexOf(qa), QUALITY_ORDER.indexOf(qb), 0);
-  const r = Math.random();
+  const r = Math.random() + (state.aerator ? AERATOR_BOOST : 0);
   let idx;
   if (r < BALANCE.childThresholds[0]) idx = base - 1;
   else if (r < BALANCE.childThresholds[1]) idx = base;
@@ -115,6 +115,25 @@ function buyOrEquipTank(id) {
   ui.coinPulse = 0;
   markDirty();
   saveNow();
+  return true;
+}
+
+function buyAerator() {
+  if (state.aerator) {
+    notify('打氧机已安装，繁殖加成持续生效','info');
+    return false;
+  }
+  if (state.coins < AERATOR_PRICE) {
+    notify(`打氧机还差 ${AERATOR_PRICE-state.coins} 枚金币`,'error');
+    AUDIO.sfx('deny');
+    return false;
+  }
+  state.coins -= AERATOR_PRICE;
+  state.aerator = true;
+  markDirty();
+  saveNow();
+  AUDIO.sfx('buy');
+  notify('打氧机已安装，鱼苗更容易获得高品质','ok');
   return true;
 }
 

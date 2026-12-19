@@ -90,6 +90,11 @@ window.AQCraft=(()=>{
 
   // 四个购买项使用同一套镶嵌工艺，保留各自木材、玻璃、金属和夜光质感。
   const finishes={
+    jade:{"edge":"#123d42","side":"#318f86","light":"#acf4d1","trim":"#ffedab","inlay":"#15565b"},
+    sakura:{"edge":"#632f4e","side":"#bc6384","light":"#ffd1cd","trim":"#fff2d5","inlay":"#803a61"},
+    star:{"edge":"#18163d","side":"#3c407e","light":"#938bc9","trim":"#b8faff","inlay":"#272654"},
+    brass:{"edge":"#281e1c","side":"#784128","light":"#ebb46c","trim":"#ffdb90","inlay":"#144453"},
+    royal:{"edge":"#794008","side":"#dfa018","light":"#fff5a2","trim":"#fff8c8","inlay":"#8d2718"},
     classic:{edge:'#553326',side:'#965637',light:'#e8ac68',trim:'#ffd88e',inlay:'#155254'},
     glass:{edge:'#376964',side:'#83bdb4',light:'#d9fff5',trim:'#f2ffdc',inlay:'#397f83'},
     modern:{edge:'#1f3033',side:'#435153',light:'#8d9b8c',trim:'#ffdfa0',inlay:'#243e41'},
@@ -142,6 +147,45 @@ window.AQCraft=(()=>{
       stroke(c,'M24 260H201',edge,.95);
       stroke(c,'M24 259H201',trim,.45);
       for(const u of [27,197])gem(c,u,259.5,1.8,trim,side);
+      if(id==='jade'){
+        for(let u=26;u<190;u+=16){
+          c.save();c.translate(u,260);
+          stroke(c,'M-8 2Q0 -9 8 2 M-6 3Q0 -5 6 3 M-4 4Q0 -1 4 4',trim,.8);
+          c.restore();
+        }
+        for(let v=52;v<235;v+=16)stroke(c,'M2 '+v+'q6 5 0 10',trim,.8);
+      }
+      if(id==='sakura'){
+        for(const [u,v] of [[36,260],[98,260],[162,260],[5,66],[5,177],[5,226]]){
+          c.save();c.translate(u,v);
+          for(let i=0;i<5;i++){
+            c.rotate(2*Math.PI/5);fill(c,'M0 0Q-5 -6 0 -6Q5 -6 0 0',trim);
+          }
+          gem(c,0,0,2,'#ffce55',edge);c.restore();
+        }
+      }
+      if(id==='star'){
+        stroke(c,'M31 262L54 255L86 263L114 256L144 261L172 255L192 260',trim,.6);
+        for(const [u,v] of [[31,262],[54,255],[86,263],[114,256],[144,261],[172,255],[5,82],[5,196]]){
+          c.save();c.translate(u,v);fill(c,'M0 -5L1 -1L4 0L1 1L0 5L-1 1L-4 0L-1 -1Z',trim);c.restore();
+        }
+      }
+      if(id==='brass'){
+        box(c,26,253,167,13,5,inlay);
+        for(let u=35;u<192;u+=21){
+          box(c,u-6,254,12,11,5,brass);box(c,u-4,256,8,7,4,['#79e8eb','#163646']);
+        }
+        for(let v=50;v<237;v+=24)box(c,2,v,6,6,3,brass);
+      }
+      if(id==='royal'){
+        box(c,20,252,179,15,3,[trim,side,edge,side,trim]);
+        for(let u=32;u<198;u+=23){
+          c.save();c.translate(u,259.5);
+          fill(c,'M-12 0Q-4 -11 0 -4Q4 -11 12 0Q4 11 0 4Q-4 11 -12 0',gold[1]);
+          gem(c,0,0,4,trim,edge);gem(c,0,0,2.4,'#ff7060',inlay);c.restore();
+        }
+        for(let v=48;v<236;v+=22){gem(c,5,v,4,trim,edge);gem(c,5,v,2,'#ff7060',inlay);}
+      }
       if(id==='modern')box(c,45,254,130,10,1,['#5c7068','#9baaa0','#526263']);
       if(id==='electronic'){
         c.fillStyle=trim;c.fillRect(28,258,165,1.4);
@@ -156,13 +200,44 @@ window.AQCraft=(()=>{
       stroke(c,'M-31 1Q-28 -2 -25 0T-18 0L-15 -2',trim,.8);
       gem(c,-33,0,1.45,trim,side);c.restore();
     }
-    fishSeal(c,240,260,1.12,trim);
+    fishSeal(c,240,id==='royal'?262:260,1.12,trim);
+    if(id==='royal'){
+      // 成对羽饰托住中央王冠，金属与宝石只绘制一次。
+      const gild=gradient(c,232,34,['#fffed0','#ffd04b','#ab5107','#ffe479','#f5a920','#8d390c']);
+      for(const sign of [1,-1]){
+        c.save();c.translate(240,0);c.scale(sign,1);
+        for(let i=0;i<3;i++){
+          c.save();c.translate(-i*4,i*5);
+          const feather='M15 248Q39 250 65 239Q57 253 23 254Z';
+          fill(c,feather,gild);stroke(c,feather,edge,.9);
+          stroke(c,'M24 250Q43 249 59 243',trim,.85);c.restore();
+        }
+        c.restore();
+        c.save();c.translate(sign===1?0:480,0);c.scale(sign,1);
+        for(const flip of [false,true]){
+          c.save();if(flip){c.translate(0,276);c.scale(1,-1);}
+          const corner='M1 26H47Q29 29 23 37L27 31Q14 35 11 51L7 67L1 53Z';
+          fill(c,corner,gradient(c,26,30,[trim,side,edge,light]));stroke(c,corner,edge,.7);
+          stroke(c,'M6 53Q5 26 34 28',trim,1.4);
+          gem(c,10,33,7,trim,edge);gem(c,10,33,4.7,'#ff8278','#9d082e');c.restore();
+        }
+        c.restore();
+      }
+      const crown='M220 230L231 241L234 235L240 225L246 235L249 241L260 230L255 254Q240 251 225 254Z';
+      fill(c,crown,gild);stroke(c,crown,edge,1.4);
+      fill(c,'M224 236L232 244L240 231L248 244L256 236L253 249Q240 246 227 249Z',inlay);
+      stroke(c,'M222 232L231 242L240 227L249 242L258 232',trim,1.1);
+      box(c,224,249,32,6,2,[trim,side,edge]);
+      for(const [u,v] of [[220,230],[240,225],[260,230]])gem(c,u,v,2.8,trim,edge);
+      gem(c,240,243,8,trim,edge);gem(c,240,243,5.8,'#ff8570','#b00026');
+      for(const u of [230,235,240,245,250])gem(c,u,252,1.3,trim,edge);
+    }
     return canvas;
   }
   function trim(ctx,id,showSeal=true){
     const finish=finishes[id];
     box(ctx,4,2.4,472,21.6,3,finish.edge);
-    box(ctx,5,3.4,470,19.6,2.6,paper);
+    box(ctx,5,3.4,470,19.6,2.6,id==='royal'?['#ffdc52','#fff8bb','#ffda58','#e99d20']:paper);
     ctx.fillStyle='#ad845a';ctx.fillRect(81,7,1,13);
     ctx.fillRect(151,8,.65,11);ctx.fillRect(211,7,1,13);
     ctx.textBaseline='middle';ctx.fillStyle='#432e25';

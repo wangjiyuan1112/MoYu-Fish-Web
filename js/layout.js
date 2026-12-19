@@ -3,6 +3,10 @@
 window.AQLayout = (() => {
   // 默认造景留出中央水道。自定义布局使用玩家保存的坐标与比例。
   const pieces = [
+    ['temple',104,120,false,.85], ['beacon',393,134,false,.88],
+    ['fan',17,124,false,.85], ['wreck',282,146,false,.87],
+    ['anchor',75,157,false,.9], ['amphora',365,177,false,.88],
+    ['quartz',215,195,true,.78], ['conch',183,222,true,.82],
     ['bigBranch',350,84,false,.66], ['rockery',290,140,false,.69],
     ['kelp',12,76,false,.83], ['holland',358,167,false,.8],
     ['mossTree',38,135], ['driftwood',92,165,false,.9], ['iwagumi',18,189,false,.91],
