@@ -1,0 +1,112 @@
+/* 更新简报：与改名弹窗同一套深海金边风格，桌面小窗和手机都能看清 */
+.moyu-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: #031720a8;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.moyu-notice-card {
+  width: min(420px, 100%);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  box-sizing: border-box;
+  color: #ffe6b0;
+  background: #0a2e40;
+  border: 2px solid #d3a763;
+  border-radius: 12px;
+  padding: 16px 16px 14px;
+  font: 14px/1.7 "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.moyu-notice-card h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: normal;
+  letter-spacing: 1px;
+  color: #ffda89;
+}
+
+.moyu-notice-card h3 {
+  margin: 12px 0 4px;
+  font-size: 15px;
+  font-weight: normal;
+  color: #ffcf77;
+}
+
+.moyu-notice-card p {
+  margin: 0;
+  color: #e7f3ea;
+}
+
+.moyu-notice-ok {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+  background: #ffcf77;
+  color: #422913;
+}
+
+.moyu-notice-ok:hover,
+.moyu-notice-ok:focus {
+  background: #ffe3a0;
+  outline: none;
+}
+
+body.notice-open {
+  overflow: hidden;
+}
+
+.moyu-notice-desktop {
+  padding: 6px;
+}
+
+.moyu-notice-desktop .moyu-notice-card {
+  width: 100%;
+  max-height: calc(100vh - 12px);
+  padding: 8px 10px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.moyu-notice-desktop .moyu-notice-card h2 {
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.moyu-notice-desktop .moyu-notice-card h3 {
+  margin: 6px 0 2px;
+  font-size: 12px;
+}
+
+.moyu-notice-desktop .moyu-notice-ok {
+  margin-top: 8px;
+  padding: 5px 8px;
+}
+
+@media (max-width: 640px) {
+  .moyu-notice {
+    padding: 10px;
+    align-items: flex-end;
+  }
+
+  .moyu-notice-card {
+    width: 100%;
+    max-height: calc(100vh - 20px);
+    font-size: 14px;
+    padding: 14px 14px 12px;
+  }
+}
