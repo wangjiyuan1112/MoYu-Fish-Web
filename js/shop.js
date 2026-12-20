@@ -42,7 +42,7 @@ function fishCardRect(idx) {
 }
 
 function drawShopCard(idx,key) {
-  const id='buy:'+key;
+  const id='preview:'+key;
   const def=SPECIES[key],sp=SP.FISH[key],owned=speciesCount(key);
   const {x,y,w,h}=fishCardRect(idx);
   const hov=ui.hover===id;
@@ -71,7 +71,7 @@ function drawShopCard(idx,key) {
   else if(limit)status=owned>=SPECIES_CAP?'同种已满':'鱼苗预留';
   else if(fishCount()+breedings.length>=FISH_CAP)status='鱼缸已满';
   txt(status,x+33,y+25,{size:10,color:blocked?'#f3b69a':'#abdfcf',shadow:false});
-  addHot(previewMode?'preview:'+key:id,x,y,w,h);
+  addHot(id,x,y,w,h);
 }
 
 function decorPreview(def) {
@@ -176,7 +176,7 @@ const categories = ['全部','非掠食','掠食','缸内','无冲突'];
 const sorts = ['默认','低价先','收益高'];
 const MANAGEMENT_PAGE_SIZE=12;
 let managementPage=0;
-let category=0, sorting=0, previewMode=false, previewKey=null, management='sell';
+let category=0, sorting=0, previewKey=null, management='sell';
 
 function transferFish(uid, returning) {
   const from = returning ? state.reserve : state.fish;
@@ -201,12 +201,14 @@ function drawPreview(key) {
   panel(71,65,338,151,{fill:'#082334',border:'#04101a',cut:4});
   txt(d.name+' · '+d.price+' 金币 · 基础 +'+d.coin+'/'+d.interval+'秒',240,78,{align:'center',color:'#ffe39a'});
   txt(d.desc,240,101,{size:12,align:'center'});
-  txt(riskNames(key).length?'当前混养有捕食风险':'当前无捕食冲突',240,122,{align:'center',color:'#ffcd99'});
+  const risk = riskNames(key);
+  const riskText = risk.length ? '混养风险：'+riskSummary(risk) : '当前无捕食冲突';
+  txt(riskText,240,122,{size:Math.min(12,Math.floor(312*12/Math.max(1,measureText(riskText,12)))),align:'center',color:risk.length?'#ffcd99':'#abdfcf'});
   if(d.noBreed) txt('橘白 / 红金 / 蓝金 / 黑金 / 白金 · 无品质，不能繁殖',240,146,{align:'center',color:'#ffd695'});
   else txt('稀有 / 史诗 / 传说吐币速度 +3% / 6% / 9%',240,143,{size:12,align:'center'});
   if(!d.noBreed) drawTab('breedSwitch',94,176,129,paused?'自动繁殖：关':'自动繁殖：开',!paused);
   drawTab('dismiss',234,176,66,'返回',false);
-  drawTab('takeHome',310,176,76,'购买',true);
+  drawTab('takeHome',310,176,76,'确认购买',true);
 }
 
 let portraitHover=null, portraitSince=0;
@@ -214,7 +216,7 @@ function drawShopPortrait(){
   const id=ui.hover;
   if(id!==portraitHover){portraitHover=id;portraitSince=t;}
   if(ui.touchUi || ui.shopTab!=='fish' || previewKey || pendingPredator ||
-    !/^(buy|preview):/.test(id) || t-portraitSince<.32)return;
+    !id?.startsWith('preview:') || t-portraitSince<.32)return;
   const card=ui.hot.find(r=>r.id===id);
   if(!card)return;
   const key=id.split(':')[1],sp=SP.FISH[key],def=SPECIES[key];
@@ -264,7 +266,6 @@ function drawShop() {
   if (ui.shopTab === 'fish') {
     drawTab('filter',x+120,y+10,66,categories[category],category!==0);
     drawTab('sort',x+189,y+10,66,sorts[sorting],sorting!==0);
-    drawTab('mode',x+258,y+10,69,previewMode?'详情中':'看详情',previewMode);
     const keys = SHOP_SPECIES.filter(k => [true,!SPECIES[k].predator,!!SPECIES[k].predator,
       speciesCount(k)>0,!riskNames(k).length][category]);
     if (sorting) keys.sort((a,b)=>sorting===1 ? SPECIES[a].price-SPECIES[b].price :
@@ -310,8 +311,8 @@ function drawShop() {
   } else if (toasts.length) {
     footer = toasts[0].text;
     fcolor = '#ffe09a';
-  } else if (ui.hover && ui.hover.startsWith('buy:')) {
-    const def = SPECIES[ui.hover.slice(4)];
+  } else if (ui.hover && ui.hover.startsWith('preview:')) {
+    const def = SPECIES[ui.hover.slice(8)];
     footer = `${def.name}：${def.desc}`;
     fcolor = '#d7e9ec';
   } else if (ui.hover && ui.hover.startsWith('decor:')) {
@@ -357,7 +358,7 @@ function drawShop() {
     footer = `缸里有 ${deadFishCount()} 条死鱼，先点它们捞走才能买新鱼`;
     fcolor = '#ffad9f';
   } else if (ui.shopTab === 'fish') {
-    footer = previewMode ? '点鱼查看详情、设置自动繁殖 · 再点「详情中」回到购买' : `点卡片带回家 · ${SHOP_SPECIES.length} 种鱼 · 锦鲤无品质，其余随机· 鱼 ${fishCount()}/${FISH_CAP}`;
+    footer = `点鱼卡看详情 · 确认后才购买 · ${SHOP_SPECIES.length} 种鱼 · 鱼 ${fishCount()}/${FISH_CAP}`;
   } else if (ui.shopTab === 'decor') {
     footer = `已摆放 ${decorCount()}/${DECOR_DEFS.length} · 每件永久 +4% · 摆放再 +2%`;
   } else if (ui.shopTab === 'sell') {
@@ -378,7 +379,8 @@ function drawShop() {
     txt('混养提醒 · '+SPECIES[pendingPredator].name,240,89,{align:'center',color:'#ffe39a'});
     txt(SPECIES[pendingPredator].predator?'以下小鱼可能被吞掉':'新鱼可能被以下掠食鱼吞掉',240,110,{align:'center',color:'#ffbdad'});
     const risk=riskNames(pendingPredator);
-    txt(risk.slice(0,4).join('、')+(risk.length>4?' 等'+risk.length+'条':''),240,129,{align:'center'});
+    const summary=riskSummary(risk);
+    txt(summary,240,129,{size:Math.min(12,Math.floor(272*12/Math.max(1,measureText(summary,12)))),align:'center'});
     for (const [id,x,label] of [['pred:no',109,'再想想'],['pred:yes',247,'确认购买']]) {
       pxRect(x,157,122,26,id==='pred:no'?'#18536a':'#8b4738',3);
       txt(label,x+61,164,{align:'center'});addHot(id,x,157,122,26);
@@ -423,6 +425,14 @@ function drawSellConfirm() {
 }
 
 
+
+function riskSummary(names) {
+  const shown = names.slice(0,3).map(name => {
+    const chars = Array.from(name);
+    return chars.length>6 ? chars.slice(0,6).join('')+'…' : name;
+  });
+  return shown.join('、')+(names.length>3?' 等'+names.length+'条':'');
+}
 
 function riskNames(species) {
   const d = SPECIES[species];

@@ -3297,7 +3297,7 @@ function drawUI() {
 // ==================================================================
 function openShop(tab) {
   shopOpened=t; portraitHover=null;
-  management='sell'; managementPage=0; previewKey=null; previewMode=false;
+  management='sell'; managementPage=0; previewKey=null;
   ui.modal = 'shop';
   ui.shopTab = tab || 'fish';
   ui.shopMsg = null;
@@ -3320,6 +3320,7 @@ function closeModal() {
   if (!ui.modal) return;
   pendingImport = null;
   pendingPredator = null;
+  previewKey = null;
   ui.modal = null;
   ui.shopMsg = null;
   ui.sellConfirm = null;
@@ -3426,14 +3427,12 @@ function performAction(id) {
   if (id.startsWith('book:')) { bookAction(id.slice(5)); return; }
   if (id==='filter') { category=(category+1)%categories.length; return; }
   if (id==='sort') { sorting=(sorting+1)%sorts.length; return; }
-  if (id==='mode') { previewMode=!previewMode; return; }
   if (id.startsWith('preview:')) { previewKey=id.slice(8); return; }
   if (id==='managePage') { managementPage=1-managementPage; ui.shopMsg=null; return; }
   if (id.startsWith('manage:')) { management=id.slice(7); managementPage=0; ui.shopMsg=null; return; }
   if (id.startsWith('store:') || id.startsWith('return:')) {
     transferFish(id.slice(id.indexOf(':')+1),id.startsWith('return:')); return;
   }
-  if (id.startsWith('buy:')) { buyFish(id.slice(4)); return; }
   if (id.startsWith('decor:')) { buyDecor(id.slice(6)); return; }
   if (id.startsWith('sell:')) {
     const f = state.fish.find((x) => x.uid === id.slice(5));
