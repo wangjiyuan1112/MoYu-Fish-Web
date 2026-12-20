@@ -928,8 +928,22 @@ function spawnPelletAt(x, y) {
   if (pellets.length > 24) pellets.shift();
 }
 
+// 一粒手投鱼食消化完后再吃下一粒；旧存档的过饱状态仍照常消化。
+function isDigesting(f) {
+  return f.meals.length > 0;
+}
+
+const DIGESTING_HINT = '小鱼吃饱啦，等它们消化一下';
+
 function putFood(x, y) {
   if (ui.busy) return;
+  const living = state.fish.filter(f => !f.dead);
+  if (living.length && living.every(isDigesting)) {
+    if (!toasts.some(n => n.text === DIGESTING_HINT) && toastLeaving?.text !== DIGESTING_HINT) {
+      addToast(DIGESTING_HINT, 2.2);
+    }
+    return;
+  }
   if (state.food <= 0) {
     notify('鱼食还在慢慢恢复中…', 'error');
     AUDIO.sfx('deny');
@@ -1018,7 +1032,7 @@ function assignFeeders() {
     let best, score = Infinity;
     for (const f of state.fish) {
       if (f.dead || f.state !== 'wander' || f.coverTime > 0 || (reserved && p.forFish !== f)) continue;
-      if (p.automatic && f.meals.length) continue;
+      if (isDigesting(f)) continue;
       const d = Math.hypot(f.x-p.x, f.y-p.y);
       if (!reserved && d > 300 && f.fullness >= 25) continue;
       const cost = d + f.fullness * 4 + (f.fullness >= 25 ? 350 : 0);
@@ -1032,23 +1046,16 @@ function assignFeeders() {
 }
 
 function eatPellet(f, p) {
-  p.dead = true;
   f.pellet = null;
   f.state = 'wander';
   f.retarget = 0;
+  // 追食途中状态可能已变；拒吃时让鱼食继续留给其他鱼。
+  if (isDigesting(f)) return;
+  p.dead = true;
   const before = f.fullness;
-  // 以吃下去之前的饱腹为准：安全区间（未过饱）里的这一口仍加亲密度。
-  const safeHandFeed = f.fullness <= 100 || f.meals.length <= 1;
-  if (!p.automatic && f.meals.length === 3) protectSave('过量投喂前');
   if (!p.automatic) f.meals.push(DIGEST_SECONDS);
   f.sinceFed = 0;
   digestMeals(f,0);
-  if (f.fullness >= FATAL_FULLNESS) {
-    state.totalFed++;
-    killFish(f,true);
-    saveNow();
-    return;
-  }
   f.warnedLast = false;
   f.xp += 1;
   f.happyTimer = 0.8;
@@ -1071,12 +1078,7 @@ function eatPellet(f, p) {
     spawnBubble(f.x, f.y - 14, { size: 8 });
     AUDIO.sfx('levelup');
   }
-  if (f.fullness > 100) {
-    const danger = f.meals.length === 3;
-    addToast(f.nickname + (danger ? ' 已达 140%，再吃一粒会撑死！' : ' 已达 120%，请暂停投喂'), 3.5);
-    AUDIO.sfx('deny');
-  }
-  if (!p.automatic && safeHandFeed) interact(f, true);
+  if (!p.automatic) interact(f, true);
   // 吃到鱼食很开心：绕着鼠标转一圈
   startJoy(f);
 }
@@ -2933,8 +2935,8 @@ function drawHoverCard() {
 const HELP_SHARED = [
   '单击水面投喂，双击空白玻璃召唤附近的小鱼。',
   '亲密度五档：陌生、熟悉、亲近、喜爱、挚友。',
-  '安全饱腹时手喂也加亲密度，过饱后再喂就不加。',
-  '过饱会鼓肚减速，连吃四粒会撑死，可点捞或一键捞走。',
+  '手喂增加亲密度。小鱼吃饱会先消化，再吃下一粒。',
+  '全缸小鱼都在消化时暂不投喂，也不会消耗鱼食。',
   '断粮六小时会虚弱。同一对鱼只能配对一次，可换伴。',
   '鱼苗一分钟长大。品质越高越值钱，约 1% 是美人鱼。',
   '海洋奇遇：巨鲸、海豚、水母、珍珠、海流、蓝眼泪和寄居蟹。',
