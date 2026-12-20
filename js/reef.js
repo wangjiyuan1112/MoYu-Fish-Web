@@ -475,7 +475,7 @@
     get rocks(){return scene.rocks;},
     get openWater(){return scene.openWater;},
     drawGrass:grass,
-    drawBackdrop(ctx,t,light,withGrass=true,lowPower=false) {
+    drawBackdrop(ctx,t,light,withGrass=true,lowPower=false,drawFar=null) {
       const {night,hour}=light;
       const morning=Math.max(0,1-Math.abs(hour-7)/2)*(1-night);
       const evening=hour>12 ? light.dusk : 0;
@@ -487,6 +487,7 @@
       ctx.fillRect(x,y,w,h);
       ctx.fillStyle='rgba(250,235,166,'+morning*.10+')';
       ctx.fillRect(x,y,w,h);
+      if(drawFar) drawFar();
       openSea(ctx,t,night,lowPower);
       water(ctx,t,night,evening+morning*.7);
       if(!lowPower) suspended(ctx,t,night);

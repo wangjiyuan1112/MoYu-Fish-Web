@@ -2570,7 +2570,7 @@ function drawScene() {
   ctx.rect(TANK_VIEW.x, TANK_VIEW.y, TANK_VIEW.w, TANK_VIEW.h);
   ctx.clip();
   resetLabels();
-  depthView.backdrop(t,light,state,!!editing,lowPower);
+  depthView.backdrop(t,light,state,!!editing,lowPower,visit?.id===0 ? drawDeepWhale : null);
   if (visit) {
     drawVisitWater();
     ctx.save();

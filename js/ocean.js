@@ -86,8 +86,9 @@ function whaleEase(a,b,u){
 function whaleBeat(age,duration){
   const u=clamp(age/duration,0,1);
   const veil=whaleEase(0,.18,u)*(1-whaleEase(.73,1,u));
-  const pass=whaleEase(.08,.88,u);
-  return {u,veil,x:-360+1200*pass,y:109-10*Math.sin(Math.PI*pass)+4*Math.sin(age*.46),
+  // 使用整段过境时间，避免鲸身在画面中央突然加速。
+  const pass=whaleEase(0,1,u);
+  return {u,veil,x:-315+1090*pass,y:111-9*Math.sin(Math.PI*pass)+2.5*Math.sin(age*.27),
     water:whaleEase(.04,.36,u)*(1-whaleEase(.74,.97,u)),
     wake:whaleEase(.37,.67,u)*(1-whaleEase(.83,1,u))};
 }
@@ -108,17 +109,17 @@ function drawWhaleShadow(age,duration){
 
 function drawWhalePass(whale,age,duration){
   const b=whaleBeat(age,duration);
-  if(!whale?.width || b.x<-325 || b.x>805) return;
+  if(!whale?.width || b.x<-292 || b.x>774) return;
   ctx.save();
   ctx.translate(b.x,b.y);
-  ctx.rotate(-.075+.018*Math.sin(age*.43));
-  ctx.globalAlpha*=.92*(.78+.22*b.water);
-  const pieces=lowPower?9:18, width=640, height=159, tailSpan=.42;
+  ctx.rotate(-.06+.012*Math.sin(age*.23));
+  ctx.globalAlpha*=.77*(.78+.22*b.water);
+  const pieces=lowPower?9:18, width=580, height=144, tailSpan=.42;
   // 胸腹和头部是一张连续的画，只有尾部参与形变，水光下也不会出现竖条。
   for(let i=0;i<pieces;i++){
     const f=i/pieces;
     const p=f*tailSpan, sw=tailSpan*whale.width/pieces, dw=tailSpan*width/pieces;
-    const bend=15*(1-f)**2*Math.sin(age*1.02-f*3);
+    const bend=11*(1-f)**2*Math.sin(age*.57-f*2.9);
     const overlap=.65;
     ctx.drawImage(whale,p*whale.width,0,sw+overlap*whale.width/width,whale.height,
       p*width-width/2,bend-height/2,dw+overlap,height);
@@ -143,7 +144,7 @@ function drawWhaleWake(age,duration){
     ctx.globalAlpha=b.water*fade;
     ctx.fillRect(x,y,i%7===0?1.25:.7,.65);
   }
-  ctx.globalAlpha=.42*b.wake;
+  ctx.globalAlpha=.27*b.wake;
   ctx.lineWidth=.55;
   for(let i=0;i<(lowPower?2:4);i++){
     const x=b.x-225-i*25, y=123+i*20+5*Math.sin(age*.9+i);
@@ -151,6 +152,23 @@ function drawWhaleWake(age,duration){
     ctx.beginPath();
     ctx.moveTo(x-56,y+3);ctx.quadraticCurveTo(x-13,y-13,x+39,y);ctx.stroke();
   }
+  ctx.restore();
+}
+// drawBackdrop 在远景鱼群和光柱之前回调；沿用石拱/洞口的遮挡轮廓。
+function drawDeepWhale(){
+  if(visit?.id!==0) return;
+  const {age,duration}=visit;
+  const b=whaleBeat(age,duration);
+  ctx.save();
+  ctx.clip(WORLD.openWater,'evenodd');
+  ctx.globalAlpha=Math.min(1,age/1.5,(duration-age)/1.5);
+  drawWhalePass(SP.guests.whale,age,duration);
+  drawWhaleWake(age,duration);
+  // 雾在鲸身之后合成、所有鱼群之前。两道大范围柔雾取代发白的硬遮罩。
+  ctx.globalAlpha*=b.veil*.74;
+  const cold=light.night>.5 || WORLD.sceneId==='D';
+  wash(b.x+22,117,265,91,cold?'#315b879b':'#4c91a591');
+  wash(b.x-32+10*Math.sin(age*.2),151,225,45,cold?'#24526e65':'#6faeac73');
   ctx.restore();
 }
 function drawVisitWater(){
@@ -190,11 +208,7 @@ function drawOcean(front) {
   ctx.save();
   ctx.globalAlpha=alpha;
   const art=SP.guests;
-  if(!front && id===0){
-    drawWhalePass(art.whale,age,duration);
-  }else if(front && id===0){
-    drawWhaleWake(age,duration);
-  }else if(!front && id===2){
+  if(!front && id===2){
     for(let i=lowPower?34:70;i>=0;i--){
       const v=(u+i*.391)%1;
       const big=i<5, size=i===0?114:big?33+i*7:5+i%9;

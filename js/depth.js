@@ -97,14 +97,14 @@ const waterDepth = (() => {
     let useBack = false, useFront = false;
 
     // 两张透明层同时用于显示和遮挡，保留叶片之间的空隙、造景缩放与翻转。
-    function backdrop(t, light, state, editing, lowPower) {
+    function backdrop(t, light, state, editing, lowPower, drawFar) {
       useBack = state.fish.some(f => behind(f) > 0);
       useFront = layout.hasForeground();
       if (useBack) {
         back ??= layer();
         back.clearRect(0,0,480,270);
       }
-      world.drawBackdrop(ctx,t,light,false,lowPower);
+      world.drawBackdrop(ctx,t,light,false,lowPower,drawFar);
       if (useFront) {
         front ??= layer();
         front.clearRect(0,0,480,270);
