@@ -78,9 +78,85 @@ function wash(x,y,w,h,color){
   g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00');
   ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
 }
+// 巨鲸只改变画面层次；36 秒时长、图鉴计数和金币结算仍走原奇遇逻辑。
+function whaleEase(a,b,u){
+  const v=clamp((u-a)/(b-a),0,1);
+  return v*v*(3-2*v);
+}
+function whaleBeat(age,duration){
+  const u=clamp(age/duration,0,1);
+  const veil=whaleEase(0,.18,u)*(1-whaleEase(.73,1,u));
+  const pass=whaleEase(.08,.88,u);
+  return {u,veil,x:-360+1200*pass,y:109-10*Math.sin(Math.PI*pass)+4*Math.sin(age*.46),
+    water:whaleEase(.04,.36,u)*(1-whaleEase(.74,.97,u)),
+    wake:whaleEase(.37,.67,u)*(1-whaleEase(.83,1,u))};
+}
+
+function drawWhaleShadow(age,duration){
+  const b=whaleBeat(age,duration);
+  ctx.save();
+  ctx.globalAlpha*=b.veil;
+  const water=ctx.createLinearGradient(0,24,0,246);
+  water.addColorStop(0,'#07344b60');water.addColorStop(.57,'#082f4d76');water.addColorStop(1,'#123f4723');
+  ctx.fillStyle=water;ctx.fillRect(0,24,480,228);
+  // 鲸身挡住天光，低处掠过一条宽而软的影子，不遮玩家的鱼。
+  wash(b.x+20,183,245,109,'#061c37a0');
+  ctx.globalAlpha*=.74;
+  wash(b.x+8,235,195,23,'#14344583');
+  ctx.restore();
+}
+
+function drawWhalePass(whale,age,duration){
+  const b=whaleBeat(age,duration);
+  if(!whale?.width || b.x<-325 || b.x>805) return;
+  ctx.save();
+  ctx.translate(b.x,b.y);
+  ctx.rotate(-.075+.018*Math.sin(age*.43));
+  ctx.globalAlpha*=.92*(.78+.22*b.water);
+  const pieces=lowPower?9:18, width=640, height=159, tailSpan=.42;
+  // 胸腹和头部是一张连续的画，只有尾部参与形变，水光下也不会出现竖条。
+  for(let i=0;i<pieces;i++){
+    const f=i/pieces;
+    const p=f*tailSpan, sw=tailSpan*whale.width/pieces, dw=tailSpan*width/pieces;
+    const bend=15*(1-f)**2*Math.sin(age*1.02-f*3);
+    const overlap=.65;
+    ctx.drawImage(whale,p*whale.width,0,sw+overlap*whale.width/width,whale.height,
+      p*width-width/2,bend-height/2,dw+overlap,height);
+  }
+  ctx.drawImage(whale,tailSpan*whale.width,0,(1-tailSpan)*whale.width,whale.height,
+    tailSpan*width-width/2,-height/2,(1-tailSpan)*width,height);
+  ctx.restore();
+}
+
+function drawWhaleWake(age,duration){
+  const b=whaleBeat(age,duration);
+  if(!b.water&&!b.wake) return;
+  ctx.save();
+  // 尾流和悬浮物渐退，镜头不抖，UI 不移位。
+  ctx.globalAlpha*=b.water*.70;
+  ctx.fillStyle='#d9faff';
+  for(let i=0;i<(lowPower?12:28);i++){
+    const x=(i*71+age*(8+i%4*1.4))%520-20;
+    const y=79+i*53%145+6*Math.sin(age*.72+i*2);
+    const fade=.24+.28*(.5+.5*Math.sin(i+age*.81));
+    ctx.fillStyle=i%7===0?'#ffe2a086':'#b4e9f36e';
+    ctx.globalAlpha=b.water*fade;
+    ctx.fillRect(x,y,i%7===0?1.25:.7,.65);
+  }
+  ctx.globalAlpha=.42*b.wake;
+  ctx.lineWidth=.55;
+  for(let i=0;i<(lowPower?2:4);i++){
+    const x=b.x-225-i*25, y=123+i*20+5*Math.sin(age*.9+i);
+    ctx.strokeStyle=i%2?'#79c7d38e':'#c0f0f395';
+    ctx.beginPath();
+    ctx.moveTo(x-56,y+3);ctx.quadraticCurveTo(x-13,y-13,x+39,y);ctx.stroke();
+  }
+  ctx.restore();
+}
 function drawVisitWater(){
   const {id,age,duration}=visit;
-  const tint=['#06345280','#00465970','#07336577','#00675751',null,'#001332db'][id];
+  if(id===0){drawWhaleShadow(age,duration);return;}
+  const tint=[null,'#00465970','#07336577','#00675751',null,'#001332db'][id];
   if(!tint)return;
   ctx.save();ctx.globalAlpha=Math.min(1,age/2,(duration-age)/2);
   ctx.fillStyle=tint;ctx.fillRect(0,0,480,270);
@@ -115,14 +191,9 @@ function drawOcean(front) {
   ctx.globalAlpha=alpha;
   const art=SP.guests;
   if(!front && id===0){
-    ctx.translate(-225+930*u,95+6*Math.sin(age*.5));
-    ctx.rotate(-.055+.024*Math.sin(age*.47));
-    ctx.globalAlpha*=.84;
-    const whale=art.whale;
-    for(let j=0;j<48;j++){
-      const bend=12*(1-j/48)**3*Math.sin(age*.95-j*.09);
-      ctx.drawImage(whale,j*whale.width/48,0,whale.width/48,310,j*10-240,bend-59,10,119);
-    }
+    drawWhalePass(art.whale,age,duration);
+  }else if(front && id===0){
+    drawWhaleWake(age,duration);
   }else if(!front && id===2){
     for(let i=lowPower?34:70;i>=0;i--){
       const v=(u+i*.391)%1;
@@ -191,14 +262,31 @@ function drawOcean(front) {
   ctx.restore();
   if(front){
     ctx.save();ctx.globalAlpha=alpha;
+    if(id===0){
+      drawWhaleCaption(age,duration);
+      ctx.restore();return;
+    }
     const bar=ctx.createLinearGradient(170,0,310,0);
     bar.addColorStop(0,'#00263300');bar.addColorStop(.5,'#002031bb');bar.addColorStop(1,'#00263300');
     ctx.fillStyle=bar;ctx.fillRect(170,30,140,19);
     ctx.fillStyle='#ffdf9866';
     for(const y of [30,49])ctx.fillRect(188,y,104,.4);
-    txt('◇  '+encounters[id][0]+(id===0?' ×2':'')+'  ◇',240,33,{align:'center',size:12,color:'#fff0be'});
+    txt('◇  '+encounters[id][0]+'  ◇',240,33,{align:'center',size:12,color:'#fff0be'});
     ctx.restore();
   }
+}
+
+function drawWhaleCaption(age,duration){
+  const u=age/duration;
+  const opening=1-whaleEase(.14,.22,u), closing=whaleEase(.76,.86,u);
+  const line=opening>.5?'水面暗了下来':closing>.5?'鲸影远去':'鱼群吐币 ×2';
+  const bar=ctx.createLinearGradient(138,0,342,0);
+  bar.addColorStop(0,'#09253500');bar.addColorStop(.5,'#091f31e0');bar.addColorStop(1,'#09253500');
+  ctx.fillStyle=bar;ctx.fillRect(138,30,204,29);
+  ctx.fillStyle='#ffe1a599';
+  ctx.fillRect(167,30,146,.5);ctx.fillRect(182,58,116,.5);
+  txt('◇  巨鲸过境  ◇',240,32,{align:'center',size:13,color:'#ffe6a6'});
+  txt(line,240,47,{align:'center',size:9,color:'#c6e9e8'});
 }
 
 function recordFish(s,f) {

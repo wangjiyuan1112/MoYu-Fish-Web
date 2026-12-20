@@ -63,29 +63,43 @@
   const {x,y,w,h} = TANK_VIEW;
   sprites.FISH.betta.displayScale=2.32;
 
+  // 清洁虾继续保留活体步足、触须和啄食。红白色块与礁鱼同样采用暖亮背面、冷色腹面。
+  const shrimpPath = [
+    ['#a84a50','M-34 -16L-39 -22L-33 -22L-25 -16L-26 -11L-36 -10L-38 -13Z'],
+    ['#ef8a68','M-38 -22L-33 -22L-25 -16L-31 -16Z'],
+    ['#963f50','M-31 -16Q-19 -23 -5 -22L6 -21Q17 -20 21 -15L18 -11L11 -12L6 -10Q-12 -8 -27 -12Z'],
+    ['#d65c51','M-31 -16Q-17 -23 -5 -22L6 -21Q17 -20 21 -15L18 -14L8 -15L4 -13L-27 -13Z'],
+    ['#ffbc8d','M-25 -17Q-15 -21 -6 -21L5 -20L10 -18L2 -18L-11 -18Z'],
+    ['#ffebc8','M-26 -19L-22 -20L-20 -13L-24 -12Z M-15 -22L-10 -23L-9 -14L-13 -12Z M-4 -22L0 -22L3 -14L-1 -11Z M6 -21L11 -20L13 -15L9 -13Z'],
+    ['#b9c4ab','M-24 -14L-20 -15L-20 -13L-24 -12Z M-13 -15L-9 -16L-9 -14L-13 -12Z M-1 -15L2 -16L3 -14L-1 -11Z M9 -15L13 -16L13 -15L9 -13Z'],
+    ['#4a3e47','M14 -17L17 -18L19 -16L17 -14L14 -15Z'],
+    ['#fff1d1','M15 -17L16 -17L16 -16L15 -16Z'],
+  ].map(([fill,svg])=>[fill,new Path2D(svg)]);
   function drawShrimp(ctx,t,nibble,gait){
     ctx.fillStyle='#0d59724a';
-    ctx.beginPath();ctx.ellipse(4,19,20,3,.07,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.ellipse(1,19,19,3,.07,0,Math.PI*2);ctx.fill();
     ctx.translate(0,20);
     ctx.scale(.72,.72);
     ctx.lineCap='round';
-    ctx.lineWidth=.94;
+    ctx.lineJoin='round';
+    ctx.lineWidth=1.03;
     for(let i=0;i<7;i++){
-      const u=i*4-11;
-      const bend=3*Math.sin(gait+i*1.7);
-      ctx.beginPath(); ctx.moveTo(u,-10);
-      ctx.lineTo(u+u*.32+bend,-7); ctx.lineTo(u*1.6+bend,1);
-      ctx.strokeStyle=i%2?'#d79e6c':'#f4dcac'; ctx.stroke();
+      const root=i*4-13;
+      const phase=gait+i*1.63;
+      const stride=3.2*sin(phase), lift=2.1*Math.max(0,cos(phase));
+      ctx.beginPath();ctx.moveTo(root,-12);
+      ctx.lineTo(root+root*.31+stride*.45,-7-lift);ctx.lineTo(root*1.5+stride,-lift);
+      ctx.strokeStyle=i%2?'#b97a6c':'#eed4a6';ctx.stroke();
     }
-    ctx.translate(0,Math.sin(gait)*.75);
-    ctx.rotate(.033*Math.sin(t*2.8)+(nibble?.15+.075*Math.sin(gait):0));
-    ctx.scale(1+.018*Math.sin(t*3),1-.023*Math.sin(t*3));
-    // 触须和步足分开运动，虾身跟着啄食角度转动。
-    ctx.drawImage(sprites.shrimp,-39,-27,61,22);
-    ctx.strokeStyle='#ffebcd';
+    ctx.translate(0,sin(gait)*.58);
+    ctx.rotate(.035*sin(t*2.8)+(nibble?.14+.05*sin(gait):0));
+    for(const [fill,path] of shrimpPath){ctx.fillStyle=fill;ctx.fill(path);}
     for(let i=0;i<3;i++){
-      ctx.beginPath();ctx.moveTo(17,-23);
-      ctx.quadraticCurveTo(36-i*7,-30-i*21,55-i*6,-19-i*20+5*Math.sin(t*2+i));
+      const bend=sin(t*2.4+i*1.45);
+      ctx.strokeStyle=i===1?'#fbe6cb':'#f6c99b';
+      ctx.lineWidth=i===1?1.05:.76;
+      ctx.beginPath();ctx.moveTo(17,-15);
+      ctx.bezierCurveTo(28,-24-i*3,37-i*2,-24-i*10,49-i*5,-11-i*10+5*bend);
       ctx.stroke();
     }
   }

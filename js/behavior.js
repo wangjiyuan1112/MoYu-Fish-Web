@@ -134,8 +134,14 @@ function fishHead(species) {
 }
 
 // along：0 是头，1 是尾。线性进度先错开，再做 ease，切面附近走得最快。
+// 礁鱼的头尾错相更紧凑：掉头最窄时再完成剪影翻面。
+const reefMotion = {
+  clown: { span:.105, turn:.51, pitch:.24, bend:.085, glide:.14 },
+  blue: { span:.13, turn:.56, pitch:.21, bend:.074, glide:.09 },
+  yellow: { span:.095, turn:.54, pitch:.18, bend:.062, glide:.065 },
+};
 function poseSlice(f, along) {
-  const span = fishUpright(f.species) ? 0 : .24;
+  const span = fishUpright(f.species) ? 0 : (reefMotion[f.species]?.span ?? .24);
   const u = clamp((f.turn || 0) * (1 + span) - along * span, 0, 1);
   const theta = turnEase(u) * Math.PI;
   const cos = Math.cos(theta);
@@ -267,6 +273,7 @@ function updatePose(f,dt) {
     return updateBettaPose(f,dt,effort,clamp(f.vy/def.speed,-1,1));
   }
   const upright=fishUpright(f.species);
+  const reef=reefMotion[f.species];
   const face=f.facing < 0 ? -1 : 1;
   const reversing=f.vx*face < -Math.max(2.8,def.speed*.14);
   let started=false;
@@ -284,7 +291,7 @@ function updatePose(f,dt) {
   if(started || (f.turn>0 && f.turn<1)){
     const from=f.turnFrom<0 ? -1 : 1;
     const crossed=!started && poseSlice(f,.42).cos<0;
-    const dur=f.species==='koi' ? .68 : upright ? .5 : .42;
+    const dur=reef?.turn ?? (f.species==='koi' ? .68 : upright ? .5 : .42);
     if(!started && !reversing && !crossed) f.turn=Math.max(0,f.turn-dt/.26);
     else f.turn=Math.min(1,(f.turn||0)+dt/dur);
     if(f.turn>=1) settlePose(f,-from);
@@ -295,15 +302,27 @@ function updatePose(f,dt) {
   }
   const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
   const turnBend=f.turn>0 && f.turn<1 ? Math.sin(Math.PI*f.turn) : 0;
-  const targetRate=def.rate*(.075*(1-.4*f.belly)+.16*effort)*(1+.65*turnBend);
+  const pellet = reef && f.state === 'seek' && f.pellet && !f.pellet.dead ? f.pellet : null;
+  const approach = pellet ? 1 - smoothStep(14,54,Math.hypot(pellet.x-f.x,pellet.y-f.y)) : 0;
+  if (reef) {
+    // 吃进鱼食时游戏现有的重置事件，只驱动视觉；不中断寻食或更改奖励。
+    f.biteCue = f.sinceFed === 0 && f.happyTimer === .8 ? .28 : Math.max(0,(f.biteCue || 0)-dt);
+  }
+  const targetRate=def.rate*(.075*(1-.4*f.belly)+.16*effort)*(1+.65*turnBend)*(1-.25*approach);
   const koi=f.species==='koi';
   f.beatRate=(f.beatRate??targetRate)+(targetRate-(f.beatRate??targetRate))*(1-Math.exp(-dt*(koi?3.2:6)));
-  const glide=1+(koi?.21:.1)*Math.sin((f.stroke||0)*Math.PI*2+.7);
+  const glide=1+(reef?.glide ?? (koi?.21:.1))*Math.sin((f.stroke||0)*Math.PI*2+.7);
   f.stroke=((f.stroke??0)+dt*f.beatRate*glide)%1;
   const vertical=clamp(f.vy/def.speed,-1,1);
-  let tilt=vertical*(upright ? .08 : .29)*(f.facing||1);
+  const mouthFacing=f.facing||1;
+  let tilt=vertical*(reef?.pitch ?? (upright ? .08 : .29))*mouthFacing;
+  if (pellet) {
+    const angle=Math.atan2(pellet.y-f.y,Math.max(9,Math.abs(pellet.x-f.x)));
+    tilt+=(clamp(angle,-.34,.34)*mouthFacing-tilt)*approach*.68;
+  }
+  if (reef && f.biteCue>0) tilt+=mouthFacing*reef.bend*Math.sin(Math.PI*(1-f.biteCue/.28));
   if(f.turn>0 && f.turn<1) tilt+=Math.sin(turnEase(f.turn)*Math.PI)*(upright ? .045 : .07)*(f.bank||1);
-  f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
+  f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*(reef?5:6)));
 }
 
 
