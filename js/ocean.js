@@ -107,25 +107,68 @@ function drawWhaleShadow(age,duration){
   ctx.restore();
 }
 
+const WHALE_WIDTH=580, WHALE_HEIGHT=144, WHALE_SPINE=66;
+const WHALE_STROKE_SECONDS=5.8;
+let whaleRigLayer;
+function whaleStroke(age){
+  return age*2*Math.PI/WHALE_STROKE_SECONDS;
+}
+
+function whaleFlex(u, phase){
+  // 从胸腹传到尾柄的是上下屈伸，不是像鱼一样左右甩尾。
+  const drive=1-whaleEase(.18,.70,u);
+  const travel=(1-u)*1.21;
+  const backbone=26*drive*Math.sin(phase-travel);
+  const fluke=1-whaleEase(.018,.184,u);
+  // 尾柄带动尾鳍；末端相位略滞后，抬起时露出鳍面、压下时变薄。
+  const fin=phase-1.54;
+  return {rise:backbone+fluke*(19*Math.sin(fin)+5*Math.cos(fin*2)),
+    thickness:1-fluke*.46*(.5+.5*Math.cos(fin-.43))};
+}
+
+function paintWhaleRig(art, phase){
+  const w=WHALE_WIDTH,h=WHALE_HEIGHT;
+  const resolution=lowPower?1:1.5;
+  const targetW=Math.ceil((w+4)*resolution),targetH=Math.ceil((h+110)*resolution);
+  if(!whaleRigLayer || whaleRigLayer.width!==targetW){
+    whaleRigLayer=SP.newCanvas(targetW,targetH);
+  }
+  const pen=whaleRigLayer.getContext('2d');
+  pen.setTransform(1,0,0,1,0,0);
+  pen.clearRect(0,0,targetW,targetH);
+  pen.scale(resolution,resolution);
+  pen.translate(2,55);
+  const strips=lowPower?14:24, shoulder=.70, step=shoulder/strips;
+  // 在透明层拼尾部，最终才一次性叠水色；不会让每一条切片都叠一条半透明边。
+  for(let i=0;i<strips;i++){
+    const u=i*step, v=u+step;
+    const a=whaleFlex(u,phase), b=whaleFlex(v,phase);
+    const dh=(a.thickness+b.thickness)/2;
+    const x=u*w, dw=step*w, shear=(b.rise-a.rise)/dw;
+    const overlap=.85;
+    pen.save();
+    pen.transform(1,shear,0,dh,x,a.rise+WHALE_SPINE*(1-dh));
+    pen.drawImage(art,u*art.width,0,(step+overlap/w)*art.width,art.height,0,0,dw+overlap,h);
+    pen.restore();
+  }
+  // 头部保持重量和完整轮廓，胸前无切片缝。
+  pen.drawImage(art,shoulder*art.width,0,(1-shoulder)*art.width,art.height,
+    shoulder*w,0,(1-shoulder)*w,h);
+  return {image:whaleRigLayer,w:targetW/resolution,h:targetH/resolution};
+}
+
 function drawWhalePass(whale,age,duration){
   const b=whaleBeat(age,duration);
   if(!whale?.width || b.x<-292 || b.x>774) return;
+  const phase=whaleStroke(age);
+  const rig=paintWhaleRig(whale,phase);
+  // 一拍一滑的轻微速度差；体重主要留在头胸，尾部的动作幅度才大。
+  const push=3.2*Math.sin(phase-.69)*Math.sin(Math.PI*b.u)**2;
   ctx.save();
-  ctx.translate(b.x,b.y);
-  ctx.rotate(-.06+.012*Math.sin(age*.23));
+  ctx.translate(b.x+push,b.y+2.5*Math.sin(phase-.46));
+  ctx.rotate(-.06+.028*Math.sin(phase-.24));
   ctx.globalAlpha*=.77*(.78+.22*b.water);
-  const pieces=lowPower?9:18, width=580, height=144, tailSpan=.42;
-  // 胸腹和头部是一张连续的画，只有尾部参与形变，水光下也不会出现竖条。
-  for(let i=0;i<pieces;i++){
-    const f=i/pieces;
-    const p=f*tailSpan, sw=tailSpan*whale.width/pieces, dw=tailSpan*width/pieces;
-    const bend=11*(1-f)**2*Math.sin(age*.57-f*2.9);
-    const overlap=.65;
-    ctx.drawImage(whale,p*whale.width,0,sw+overlap*whale.width/width,whale.height,
-      p*width-width/2,bend-height/2,dw+overlap,height);
-  }
-  ctx.drawImage(whale,tailSpan*whale.width,0,(1-tailSpan)*whale.width,whale.height,
-    tailSpan*width-width/2,-height/2,(1-tailSpan)*width,height);
+  ctx.drawImage(rig.image,-rig.w/2,-rig.h/2,rig.w,rig.h);
   ctx.restore();
 }
 
