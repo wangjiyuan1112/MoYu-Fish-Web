@@ -3,8 +3,8 @@
 window.AQCraft=(()=>{
   const brass=['#fff1bc','#e6ba6a','#ac6a34','#6a3f25'];
   const paper=['#e6be80','#fff1cc','#f5dfb2','#dbb77e'];
-  const deep=['#215c5b','#143e43','#0c3037'];
-  const gold=['#fff5bd','#fed275','#edaa46','#c3823b'];
+  const deep=['#245956','#133f42','#103339'];
+  const gold=['#fff2b6','#f5cf83','#e4b15d','#c68a46'];
 
   function gradient(ctx,y,height,tones){
     const g=ctx.createLinearGradient(0,y,0,y+height);
@@ -28,8 +28,10 @@ window.AQCraft=(()=>{
   }
   function fishSeal(ctx,x,y,k,color){
     ctx.save();ctx.translate(x,y);ctx.scale(k,k);
-    fill(ctx,'M-10 0Q-4 -6 4 -1L10 -4L8 0L10 4L4 1Q-4 6 -10 0Z',color);
-    ctx.fillStyle='#154b4b';ctx.beginPath();ctx.arc(-6,-.55,.85,0,Math.PI*2);ctx.fill();
+    // 长鳍鱼纹，印在缸沿和商店标题上。
+    fill(ctx,'M-10 0Q-7 -4 -3 -3Q-1 -6 4 -5L1 -3Q5 -2 6 -4Q9 -6 11 -5Q9 -2 7 -1Q10 0 11 4Q7 5 4 2Q3 5 -2 5L0 3Q-6 4 -10 0Z',color);
+    stroke(ctx,'M-4 -2Q-2 0 -4 2M3 -1Q6 -1 8 -3M3 0L8 2','#ffe6a8a8',.56);
+    ctx.fillStyle='#f4bc69';ctx.beginPath();ctx.arc(-6,-.55,.85,0,Math.PI*2);ctx.fill();
     ctx.restore();
   }
   function button(ctx,x,y,w,h,active,hover){
@@ -47,16 +49,26 @@ window.AQCraft=(()=>{
     ctx.shadowColor='transparent';
     box(ctx,x+1,y+1,w-2,h-2,5,brass);
     box(ctx,x+2.15,y+2.15,w-4.3,h-4.3,4,base==='#2b1418'?['#552b2a','#321c1f']:['#1a484a','#103236','#0c272e']);
+    if(w>135 && h>50){
+      ctx.save();ctx.beginPath();ctx.roundRect(x+4,y+4,w-8,h-8,3);ctx.clip();
+      ctx.strokeStyle='#b3e6d50d';ctx.lineWidth=.6;
+      ctx.beginPath();
+      for(let v=y+9;v<y+h+4;v+=9){
+        ctx.moveTo(x,v);
+        for(let u=x;u<x+w;u+=48)ctx.bezierCurveTo(u+16,v-8,u+32,v+8,u+48,v);
+      }
+      ctx.stroke();ctx.restore();
+    }
     ctx.strokeStyle='#b9b5826e';ctx.lineWidth=.55;
     ctx.beginPath();ctx.roundRect(x+3.6,y+3.6,w-7.2,h-7.2,3);ctx.stroke();
     for(const u of [x+4,x+w-4])for(const v of [y+4,y+h-4]) gem(ctx,u,v,1.85);
     ctx.restore();
   }
   function card(ctx,x,y,w,h,hover,special=false){
-    box(ctx,x,y,w,h,3.6,hover?'#ffdf99':special?'#c29c62':'#50746a');
-    box(ctx,x+.8,y+.8,w-1.6,h-1.6,3,hover?['#337271','#215253']:special?['#344d60','#28374b']:['#1d494b','#13393e']);
+    box(ctx,x,y,w,h,3.6,hover?'#ffdf99':special?'#c29c62':'#3b6260');
+    box(ctx,x+.8,y+.8,w-1.6,h-1.6,3,hover?['#366e68','#215253']:special?['#2c5157','#1c353f']:['#174346','#103239']);
     ctx.fillStyle='#fff1ba14';ctx.fillRect(x+3,y+1,w-6,1);
-    if(special)gem(ctx,x+w-3.5,y+h-4,2.1);
+    if(special)gem(ctx,x+5,y+5,2.1);
   }
   function coinImage(){
     const c=window.AQSprites.newCanvas(80,80),p=c.getContext('2d');

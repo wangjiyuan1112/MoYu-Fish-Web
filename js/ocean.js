@@ -69,7 +69,7 @@ function greetDolphin(p) {
   if(visit?.id!==1 || visit.paid) return false;
   const [x,y]=dolphinPosition();
   if(Math.hypot((p.x-x)/87,(p.y-y)/84)>1) return false;
-  visit.paid=true;
+  visit.paid=true;visit.greetedAt=visit.age;
   spawnCoin(x,y,15); saveNow(); return true;
 }
 function wash(x,y,w,h,color){
@@ -78,148 +78,16 @@ function wash(x,y,w,h,color){
   g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00');
   ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
 }
-// 巨鲸只改变画面层次；36 秒时长、图鉴计数和金币结算仍走原奇遇逻辑。
-function whaleEase(a,b,u){
-  const v=clamp((u-a)/(b-a),0,1);
-  return v*v*(3-2*v);
-}
-function whaleBeat(age,duration){
-  const u=clamp(age/duration,0,1);
-  const veil=whaleEase(0,.18,u)*(1-whaleEase(.73,1,u));
-  // 使用整段过境时间，避免鲸身在画面中央突然加速。
-  const pass=whaleEase(0,1,u);
-  return {u,veil,x:-315+1090*pass,y:111-9*Math.sin(Math.PI*pass)+2.5*Math.sin(age*.27),
-    water:whaleEase(.04,.36,u)*(1-whaleEase(.74,.97,u)),
-    wake:whaleEase(.37,.67,u)*(1-whaleEase(.83,1,u))};
-}
-
-function drawWhaleShadow(age,duration){
-  const b=whaleBeat(age,duration);
-  ctx.save();
-  ctx.globalAlpha*=b.veil;
-  const water=ctx.createLinearGradient(0,24,0,246);
-  water.addColorStop(0,'#07344b60');water.addColorStop(.57,'#082f4d76');water.addColorStop(1,'#123f4723');
-  ctx.fillStyle=water;ctx.fillRect(0,24,480,228);
-  // 鲸身挡住天光，低处掠过一条宽而软的影子，不遮玩家的鱼。
-  wash(b.x+20,183,245,109,'#061c37a0');
-  ctx.globalAlpha*=.74;
-  wash(b.x+8,235,195,23,'#14344583');
-  ctx.restore();
-}
-
-const WHALE_WIDTH=580, WHALE_HEIGHT=144, WHALE_SPINE=66;
-const WHALE_STROKE_SECONDS=5.8;
-let whaleRigLayer;
-function whaleStroke(age){
-  return age*2*Math.PI/WHALE_STROKE_SECONDS;
-}
-
-function whaleFlex(u, phase){
-  // 从胸腹传到尾柄的是上下屈伸，不是像鱼一样左右甩尾。
-  const drive=1-whaleEase(.18,.70,u);
-  const travel=(1-u)*1.21;
-  const backbone=26*drive*Math.sin(phase-travel);
-  const fluke=1-whaleEase(.018,.184,u);
-  // 尾柄带动尾鳍；末端相位略滞后，抬起时露出鳍面、压下时变薄。
-  const fin=phase-1.54;
-  return {rise:backbone+fluke*(19*Math.sin(fin)+5*Math.cos(fin*2)),
-    thickness:1-fluke*.46*(.5+.5*Math.cos(fin-.43))};
-}
-
-function paintWhaleRig(art, phase){
-  const w=WHALE_WIDTH,h=WHALE_HEIGHT;
-  const resolution=lowPower?1:1.5;
-  const targetW=Math.ceil((w+4)*resolution),targetH=Math.ceil((h+110)*resolution);
-  if(!whaleRigLayer || whaleRigLayer.width!==targetW){
-    whaleRigLayer=SP.newCanvas(targetW,targetH);
-  }
-  const pen=whaleRigLayer.getContext('2d');
-  pen.setTransform(1,0,0,1,0,0);
-  pen.clearRect(0,0,targetW,targetH);
-  pen.scale(resolution,resolution);
-  pen.translate(2,55);
-  const strips=lowPower?14:24, shoulder=.70, step=shoulder/strips;
-  // 在透明层拼尾部，最终才一次性叠水色；不会让每一条切片都叠一条半透明边。
-  for(let i=0;i<strips;i++){
-    const u=i*step, v=u+step;
-    const a=whaleFlex(u,phase), b=whaleFlex(v,phase);
-    const dh=(a.thickness+b.thickness)/2;
-    const x=u*w, dw=step*w, shear=(b.rise-a.rise)/dw;
-    const overlap=.85;
-    pen.save();
-    pen.transform(1,shear,0,dh,x,a.rise+WHALE_SPINE*(1-dh));
-    pen.drawImage(art,u*art.width,0,(step+overlap/w)*art.width,art.height,0,0,dw+overlap,h);
-    pen.restore();
-  }
-  // 头部保持重量和完整轮廓，胸前无切片缝。
-  pen.drawImage(art,shoulder*art.width,0,(1-shoulder)*art.width,art.height,
-    shoulder*w,0,(1-shoulder)*w,h);
-  return {image:whaleRigLayer,w:targetW/resolution,h:targetH/resolution};
-}
-
-function drawWhalePass(whale,age,duration){
-  const b=whaleBeat(age,duration);
-  if(!whale?.width || b.x<-292 || b.x>774) return;
-  const phase=whaleStroke(age);
-  const rig=paintWhaleRig(whale,phase);
-  // 一拍一滑的轻微速度差；体重主要留在头胸，尾部的动作幅度才大。
-  const push=3.2*Math.sin(phase-.69)*Math.sin(Math.PI*b.u)**2;
-  ctx.save();
-  ctx.translate(b.x+push,b.y+2.5*Math.sin(phase-.46));
-  ctx.rotate(-.06+.028*Math.sin(phase-.24));
-  ctx.globalAlpha*=.77*(.78+.22*b.water);
-  ctx.drawImage(rig.image,-rig.w/2,-rig.h/2,rig.w,rig.h);
-  ctx.restore();
-}
-
-function drawWhaleWake(age,duration){
-  const b=whaleBeat(age,duration);
-  if(!b.water&&!b.wake) return;
-  ctx.save();
-  // 尾流和悬浮物渐退，镜头不抖，UI 不移位。
-  ctx.globalAlpha*=b.water*.70;
-  ctx.fillStyle='#d9faff';
-  for(let i=0;i<(lowPower?12:28);i++){
-    const x=(i*71+age*(8+i%4*1.4))%520-20;
-    const y=79+i*53%145+6*Math.sin(age*.72+i*2);
-    const fade=.24+.28*(.5+.5*Math.sin(i+age*.81));
-    ctx.fillStyle=i%7===0?'#ffe2a086':'#b4e9f36e';
-    ctx.globalAlpha=b.water*fade;
-    ctx.fillRect(x,y,i%7===0?1.25:.7,.65);
-  }
-  ctx.globalAlpha=.27*b.wake;
-  ctx.lineWidth=.55;
-  for(let i=0;i<(lowPower?2:4);i++){
-    const x=b.x-225-i*25, y=123+i*20+5*Math.sin(age*.9+i);
-    ctx.strokeStyle=i%2?'#79c7d38e':'#c0f0f395';
-    ctx.beginPath();
-    ctx.moveTo(x-56,y+3);ctx.quadraticCurveTo(x-13,y-13,x+39,y);ctx.stroke();
-  }
-  ctx.restore();
-}
-// drawBackdrop 在远景鱼群和光柱之前回调；沿用石拱/洞口的遮挡轮廓。
-function drawDeepWhale(){
-  if(visit?.id!==0) return;
-  const {age,duration}=visit;
-  const b=whaleBeat(age,duration);
-  ctx.save();
-  ctx.clip(WORLD.openWater,'evenodd');
-  ctx.globalAlpha=Math.min(1,age/1.5,(duration-age)/1.5);
-  drawWhalePass(SP.guests.whale,age,duration);
-  drawWhaleWake(age,duration);
-  // 雾在鲸身之后合成、所有鱼群之前。两道大范围柔雾取代发白的硬遮罩。
-  ctx.globalAlpha*=b.veil*.74;
-  const cold=light.night>.5 || WORLD.sceneId==='D';
-  wash(b.x+22,117,265,91,cold?'#315b879b':'#4c91a591');
-  wash(b.x-32+10*Math.sin(age*.2),151,225,45,cold?'#24526e65':'#6faeac73');
-  ctx.restore();
+function visitFade(seconds=2){
+  if(!visit)return 0;
+  const u=Math.min(1,visit.age/seconds,(visit.duration-visit.age)/seconds);
+  return u*u*(3-2*u);
 }
 function drawVisitWater(){
-  const {id,age,duration}=visit;
-  if(id===0){drawWhaleShadow(age,duration);return;}
-  const tint=[null,'#00465970','#07336577','#00675751',null,'#001332db'][id];
+  const {id}=visit;
+  const tint=['#06345280','#00465970','#07336577','#00675751',null,'#001332db'][id];
   if(!tint)return;
-  ctx.save();ctx.globalAlpha=Math.min(1,age/2,(duration-age)/2);
+  ctx.save();ctx.globalAlpha=visitFade();
   ctx.fillStyle=tint;ctx.fillRect(0,0,480,270);
   if(id===5)wash(100,25,176,80,'#3581df68');
   else wash(87,24,144,152,id===2?'#eaffff44':'#ffcf757a');
@@ -243,7 +111,7 @@ function drawOcean(front) {
   if(!visit) return;
   const {id,age,duration,paid}=visit;
   const u=age/duration, wave=Math.sin(age*2);
-  const alpha=Math.min(1,age/1.5,(duration-age)/1.5);
+  const alpha=visitFade(1.8);
   const path=(d,color)=>{ctx.fillStyle=color;ctx.fill(new Path2D(d));};
   const oval=(x,y,a,b,color)=>{
     ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,a,b,0,0,Math.PI*2);ctx.fill();
@@ -251,7 +119,16 @@ function drawOcean(front) {
   ctx.save();
   ctx.globalAlpha=alpha;
   const art=SP.guests;
-  if(!front && id===2){
+  if(!front && id===0){
+    ctx.translate(-225+930*u,95+6*Math.sin(age*.5));
+    ctx.rotate(-.055+.024*Math.sin(age*.47));
+    ctx.globalAlpha*=.84;
+    const whale=art.whale;
+    for(let j=0;j<48;j++){
+      const bend=12*(1-j/48)**3*Math.sin(age*.95-j*.09);
+      ctx.drawImage(whale,j*whale.width/48,0,whale.width/48,310,j*10-240,bend-59,10,119);
+    }
+  }else if(!front && id===2){
     for(let i=lowPower?34:70;i>=0;i--){
       const v=(u+i*.391)%1;
       const big=i<5, size=i===0?114:big?33+i*7:5+i%9;
@@ -265,10 +142,18 @@ function drawOcean(front) {
       ctx.restore();
     }
   }else if(front && id===1){
-    if(!paid)bubbleRing(age);
+    const ring=paid ? Math.max(0,1-(age-visit.greetedAt)/.85) : 1;
+    if(ring>0){
+      ctx.save();ctx.globalAlpha*=ring;
+      ctx.translate(183,132-19*(1-ring));ctx.scale(1.25-.25*ring,1.25-.25*ring);
+      ctx.translate(-183,-132);bubbleRing(age);ctx.restore();
+    }
     ctx.translate(...dolphinPosition());ctx.rotate(.075*Math.sin(age*.82));
     ctx.drawImage(art.dolphin,-85,-83,170,167);
-    if(!paid)txt('轻点海豚',0,80,{align:'center',color:'#ffe294'});
+    if(!paid){
+      craft.box(ctx,-31,76,62,16,8,'#002e3aaa');
+      txt('奖励 15 币',0,78,{align:'center',size:11,color:'#ffe294'});
+    }
   }else if(front && id===3){
     const open=Math.min(1,u*2.5,(1-u)*4);
     wash(244,223,128,31,'#ffb550d9');
@@ -297,12 +182,17 @@ function drawOcean(front) {
       const x=(i*79+age*6)%480;
       mote(x,201+19*Math.sin(x*.017+i%3+age*.25)+5*Math.cos(i*34),i);
     }
+    // 按鱼数限制粒子预算；原地悬停不叠加几十次亮光。
+    const density=Math.min(1,Math.sqrt(7/Math.max(1,state.fish.length)));
+    const sparks=lowPower?1:Math.max(1,Math.round(3*density));
     for(const f of state.fish){
       const line=visit.trails.get(f.uid);
       if(!line||f.dead)continue;
       line.forEach(([x,y],j)=>{
-        ctx.globalAlpha=alpha*(1-j/36);
-        for(let k=0;k<(lowPower?1:3);k++){
+        const dist=Math.hypot(x-f.x,y-f.y);
+        const clearBody=.08+.92*clamp((dist-4)/12,0,1);
+        ctx.globalAlpha=alpha*density*clearBody*(1-j/36);
+        for(let k=0;k<sparks;k++){
           const a=j*18+k*7;
           mote(x+4*Math.sin(a),y+(2+j*.28)*Math.cos(a*4+age*.7),a);
         }
@@ -319,31 +209,19 @@ function drawOcean(front) {
   ctx.restore();
   if(front){
     ctx.save();ctx.globalAlpha=alpha;
-    if(id===0){
-      drawWhaleCaption(age,duration);
-      ctx.restore();return;
-    }
+    ctx.translate(0,-5*(1-alpha));
     const bar=ctx.createLinearGradient(170,0,310,0);
     bar.addColorStop(0,'#00263300');bar.addColorStop(.5,'#002031bb');bar.addColorStop(1,'#00263300');
     ctx.fillStyle=bar;ctx.fillRect(170,30,140,19);
     ctx.fillStyle='#ffdf9866';
     for(const y of [30,49])ctx.fillRect(188,y,104,.4);
-    txt('◇  '+encounters[id][0]+'  ◇',240,33,{align:'center',size:12,color:'#fff0be'});
+    const caption=encounters[id][0];
+    const offset=measureText(caption,12)/2+9;
+    for(const side of [-1,1])craft.gem(ctx,240+offset*side,39,2.4);
+    txt(caption,240,33,{align:'center',size:12,color:'#fff0be'});
+    ctx.fillStyle='#ffe1a4';ctx.fillRect(188,49,104*(1-u),.75);
     ctx.restore();
   }
-}
-
-function drawWhaleCaption(age,duration){
-  const u=age/duration;
-  const opening=1-whaleEase(.14,.22,u), closing=whaleEase(.76,.86,u);
-  const line=opening>.5?'水面暗了下来':closing>.5?'鲸影远去':'鱼群吐币 ×2';
-  const bar=ctx.createLinearGradient(138,0,342,0);
-  bar.addColorStop(0,'#09253500');bar.addColorStop(.5,'#091f31e0');bar.addColorStop(1,'#09253500');
-  ctx.fillStyle=bar;ctx.fillRect(138,30,204,29);
-  ctx.fillStyle='#ffe1a599';
-  ctx.fillRect(167,30,146,.5);ctx.fillRect(182,58,116,.5);
-  txt('◇  巨鲸过境  ◇',240,32,{align:'center',size:13,color:'#ffe6a6'});
-  txt(line,240,47,{align:'center',size:9,color:'#c6e9e8'});
 }
 
 function recordFish(s,f) {

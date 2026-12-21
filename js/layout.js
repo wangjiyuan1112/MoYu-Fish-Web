@@ -68,19 +68,24 @@ window.AQLayout = (() => {
       p.scale(r.flip ? -r.scale : r.scale,r.scale);
       // 贴地阴影随摆件一起缩放，拱桥中间留空。
       const feet = r.id==='driftwood' ? [.18,.82] : [.5];
-      p.fillStyle='rgba(0,60,76,.27)';
-      for (const foot of feet) {
-        p.beginPath();
-        p.ellipse(r.w*foot,r.h*.953,r.w*.47/feet.length,Math.min(4,r.h*.1),0,0,Math.PI*2);
-        p.fill();
+      for(const foot of feet){
+        p.save();
+        p.translate(r.w*foot,r.h*.951);
+        p.scale(r.w*.59/feet.length,Math.min(7,r.h*.14));
+        const shade=p.createRadialGradient(0,0,0,0,0,1);
+        shade.addColorStop(0,'#042e42a8');shade.addColorStop(.42,'#08344868');
+        shade.addColorStop(1,'#06344400');
+        p.fillStyle=shade;p.fillRect(-1,-1,2,2);p.restore();
       }
       if (r.id==='kelp') {
         // 以根部为支点，随潮流倾斜。
-        const lean = (r.flip ? -1 : 1) * (.25*tideStrength() + .055*Math.sin(t*1.14));
+        const lean = (r.flip ? -1 : 1) * (.25*tideStrength() + .037*Math.sin(t*1.14)+.055*waterFlow(r.y,t));
         p.transform(1,0,lean,1,-r.h*lean,0);
       }
       p.imageSmoothingEnabled=true;
       p.imageSmoothingQuality="high";
+      // 调整色彩而不改变 alpha，点击遮挡继续沿用原图轮廓。
+      if(!r.front && r.id!=='kelp')p.filter='saturate(.84) brightness(.96)';
       p.drawImage(r.img,0,0,r.w,r.h);
       p.restore();
     }

@@ -103,8 +103,9 @@ window.AQHabitat = (() => {
     if (f.schoolIn > 0) return;
     f.schoolIn = 0.35;
     const group = fish.filter(o => !o.dead && o.species === f.species && o.state === 'wander' && !(o.scatterUntil > t));
-    const leader = group[0];
-    const slot = group.indexOf(f);
+    // 每四条独立成群，第二排错开，避免多条鱼争抢同一个跟随点。
+    const index=group.indexOf(f), slot=index%4;
+    const leader=group[index-slot];
     let parent = null, nearest = Infinity;
     for (const other of fish) {
       if (other === f || other.dead || other.state === 'hunt' || other.coverTime > 0) continue;
@@ -117,11 +118,14 @@ window.AQHabitat = (() => {
     if (parent) {
       f.tx = parent.x - parent.facing * 27;
       f.ty = parent.y + 14;
-    } else if (slot > 0) {
+    } else if (slot > 0 && Math.sin(t*.28+leader.phase)>-.42) {
       const dir = Math.sign(leader.tx-leader.x) || leader.facing;
       const def = SPECIES[f.species];
-      f.tx = clamp(leader.x + dir*(Math.min(65,Math.abs(leader.tx-leader.x))-32),36,444);
-      f.ty = clamp(leader.y + leader.vy*.7 + (slot%2 ? 19 : -19),def.yMin,def.yMax);
+      const spacing=def.size>=3?49:34;
+      const gap=slot===3?spacing*1.8:spacing;
+      f.tx=clamp(leader.x+dir*(Math.min(48,Math.abs(leader.tx-leader.x))-gap),36,444);
+      const lane=slot===3?0:slot===1?1:-1;
+      f.ty=clamp(leader.y+leader.vy*.6+lane*spacing*.55+4*Math.sin(t*.9+f.phase),def.yMin,def.yMax);
     } else return;
     f.retarget = 0.6;
   }

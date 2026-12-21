@@ -134,14 +134,8 @@ function fishHead(species) {
 }
 
 // along：0 是头，1 是尾。线性进度先错开，再做 ease，切面附近走得最快。
-// 礁鱼的头尾错相更紧凑：掉头最窄时再完成剪影翻面。
-const reefMotion = {
-  clown: { span:.105, turn:.51, pitch:.24, bend:.085, glide:.14 },
-  blue: { span:.13, turn:.56, pitch:.21, bend:.074, glide:.09 },
-  yellow: { span:.095, turn:.54, pitch:.18, bend:.062, glide:.065 },
-};
 function poseSlice(f, along) {
-  const span = fishUpright(f.species) ? 0 : (reefMotion[f.species]?.span ?? .24);
+  const span = fishUpright(f.species) ? 0 : .24;
   const u = clamp((f.turn || 0) * (1 + span) - along * span, 0, 1);
   const theta = turnEase(u) * Math.PI;
   const cos = Math.cos(theta);
@@ -273,7 +267,6 @@ function updatePose(f,dt) {
     return updateBettaPose(f,dt,effort,clamp(f.vy/def.speed,-1,1));
   }
   const upright=fishUpright(f.species);
-  const reef=reefMotion[f.species];
   const face=f.facing < 0 ? -1 : 1;
   const reversing=f.vx*face < -Math.max(2.8,def.speed*.14);
   let started=false;
@@ -291,7 +284,7 @@ function updatePose(f,dt) {
   if(started || (f.turn>0 && f.turn<1)){
     const from=f.turnFrom<0 ? -1 : 1;
     const crossed=!started && poseSlice(f,.42).cos<0;
-    const dur=reef?.turn ?? (f.species==='koi' ? .68 : upright ? .5 : .42);
+    const dur=f.species==='koi' ? .68 : upright ? .5 : .42;
     if(!started && !reversing && !crossed) f.turn=Math.max(0,f.turn-dt/.26);
     else f.turn=Math.min(1,(f.turn||0)+dt/dur);
     if(f.turn>=1) settlePose(f,-from);
@@ -302,27 +295,15 @@ function updatePose(f,dt) {
   }
   const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
   const turnBend=f.turn>0 && f.turn<1 ? Math.sin(Math.PI*f.turn) : 0;
-  const pellet = reef && f.state === 'seek' && f.pellet && !f.pellet.dead ? f.pellet : null;
-  const approach = pellet ? 1 - smoothStep(14,54,Math.hypot(pellet.x-f.x,pellet.y-f.y)) : 0;
-  if (reef) {
-    // 吃进鱼食时游戏现有的重置事件，只驱动视觉；不中断寻食或更改奖励。
-    f.biteCue = f.sinceFed === 0 && f.happyTimer === .8 ? .28 : Math.max(0,(f.biteCue || 0)-dt);
-  }
-  const targetRate=def.rate*(.075*(1-.4*f.belly)+.16*effort)*(1+.65*turnBend)*(1-.25*approach);
+  const targetRate=def.rate*(.075*(1-.4*f.belly)+.16*effort)*(1+.65*turnBend);
   const koi=f.species==='koi';
   f.beatRate=(f.beatRate??targetRate)+(targetRate-(f.beatRate??targetRate))*(1-Math.exp(-dt*(koi?3.2:6)));
-  const glide=1+(reef?.glide ?? (koi?.21:.1))*Math.sin((f.stroke||0)*Math.PI*2+.7);
+  const glide=1+(koi?.21:.1)*Math.sin((f.stroke||0)*Math.PI*2+.7);
   f.stroke=((f.stroke??0)+dt*f.beatRate*glide)%1;
   const vertical=clamp(f.vy/def.speed,-1,1);
-  const mouthFacing=f.facing||1;
-  let tilt=vertical*(reef?.pitch ?? (upright ? .08 : .29))*mouthFacing;
-  if (pellet) {
-    const angle=Math.atan2(pellet.y-f.y,Math.max(9,Math.abs(pellet.x-f.x)));
-    tilt+=(clamp(angle,-.34,.34)*mouthFacing-tilt)*approach*.68;
-  }
-  if (reef && f.biteCue>0) tilt+=mouthFacing*reef.bend*Math.sin(Math.PI*(1-f.biteCue/.28));
+  let tilt=vertical*(upright ? .08 : .29)*(f.facing||1);
   if(f.turn>0 && f.turn<1) tilt+=Math.sin(turnEase(f.turn)*Math.PI)*(upright ? .045 : .07)*(f.bank||1);
-  f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*(reef?5:6)));
+  f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
 }
 
 
@@ -335,6 +316,25 @@ const SWIM = {
   lionfish:[1.7,5.1,.26,.4,3], eel:[4.5,2.5,.1,.73,9], sunfish:[1.1,6.5,.12,.18,2],
   koi:[1.85,5.1,.04,.25,3.7], betta:[3.2,3.8,.2,.55,6], mermaid:[2,4.8,.08,.3,9],
 };
+
+// 水流在同一水层同步，越靠近沙底越平缓。
+function waterFlow(y,time){
+  return (.72*Math.sin(time*.54-y*.013)+.28*Math.sin(time*.97+y*.021))*(1-.002*y);
+}
+
+// 用奇遇主角的实际位置引导闲游鱼让开镜头，进出场平滑衰减。
+function visitorSpace(x,y){
+  if(!visit)return 0;
+  const {id,age,duration}=visit;
+  const u=age/duration;
+  let cx,cy,rx,ry;
+  if(id===0){cx=930*u-185;cy=86;rx=219;ry=75;}
+  else if(id===1){[cx,cy]=dolphinPosition();rx=104;ry=99;}
+  else if(id===2){cx=825*u-115;cy=187-u*158;rx=76;ry=71;}
+  else if(id===3){cx=247;cy=187;rx=83;ry=76;}
+  else return 0;
+  return clamp(1-((x-cx)/rx)**2-((y-cy)/ry)**2,0,1)*Math.min(1,age/2,(duration-age)/2);
+}
 
 function updateFish(f, dt) {
   if (f.dead) {
@@ -544,6 +544,19 @@ function updateFish(f, dt) {
       speed *= 1.25;
     } else {
       habitat.school(state.fish, f, dt, mouse);
+      const crowd=visitorSpace(f.x,f.y);
+      if(crowd>.1){
+        // 按个体相位错开通道，避免所有鱼同时涌向同一个角落。
+        const lane=.5+.5*Math.sin(f.phase*3);
+        const mix=Math.min(1,dt*3*crowd);
+        if(visit.id===1){
+          f.tx+=(84+lane*138-f.tx)*mix;
+        }else{
+          const down=visit.id===0||(visit.id===2&&f.y>187-158*visit.age/visit.duration);
+          const y=down?1-.31*lane:.33*lane;
+          f.ty+=(def.yMin+(def.yMax-def.yMin)*y-f.ty)*mix;
+        }
+      }
       // 只有闲游有轻微的远慢近快，追食和追猎仍使用原速度。
       speed *= 1 + .11*f.depth;
     }
@@ -623,7 +636,8 @@ function updateFish(f, dt) {
     // 顺势滑行并提前绕开玻璃，近目标缓行。主动觅食、躲避和巡游不受影响。
     const phase=t*def.bobRate+f.phase;
     const [,period,pause,burst,lift] = gait;
-    const beat = ((t + f.phase*.22) % period) / period;
+    const clock=t+f.phase*.22+.18*Math.sin(t*.72+f.phase)+.09*Math.sin(t*.43+2*f.phase);
+    const beat=(clock/period+1)%1;
     const coast = f.scatterUntil > t ? 1 : beat < pause ? .12 :
       .86 + burst * Math.cos((beat-pause)/(1-pause)*Math.PI);
     dvy += lift * Math.sin(beat*2*Math.PI);
@@ -634,6 +648,23 @@ function updateFish(f, dt) {
     dvy=(dvy+dx*speed*arc*.37)*coast*approach;
     dvy+=Math.sin(phase)*def.bobAmp*def.speed*(vertical ? .3 : .12);
     if (f.species==='jelly') dvy-=Math.sin(f.stroke*Math.PI*2)*5;
+    // 不消耗玩法随机数。两种缓慢节拍交叠，形成不等长的停顿、滑翔与觅食动作。
+    const accent=Math.max(0,Math.sin(phase*.31)+.36*Math.sin(phase*.53)-.36)**3;
+    dvx+=waterFlow(f.y,t)*(vertical?4:2.1);
+    switch(f.species){
+      case 'clown': case 'mandarin': case 'butterfly':
+        dvx*=1+.52*accent; dvy+=accent*6*Math.sin(phase*2); break;
+      case 'yellow': case 'parrot':
+        dvy+=accent*(clamp((def.yMax-f.y)*.55,-6,9)+4*Math.sin(phase*3)); break;
+      case 'ray': case 'sunfish': case 'blue': case 'koi':
+        dvx*=1-.29*accent; dvy+=accent*3*Math.cos(phase*.8); break;
+      case 'seahorse': case 'jelly':
+        dvx*=1-.74*accent; dvy+=accent*5*Math.sin(phase); break;
+      case 'lionfish': case 'puffer': case 'angel': case 'lantern':
+        dvx*=1-.58*accent; dvy*=1-.42*accent; break;
+      case 'eel': case 'mermaid':
+        dvy+=accent*7*Math.sin(phase*1.4); break;
+    }
     const clearance=dvx>0?maxX-f.x:f.x-minX;
     if(clearance<24){
       dvx*=clamp(clearance/24,0,1);
@@ -741,14 +772,18 @@ function chooseWanderTarget(f, def) {
     const cy = rnd(yMin, yMax);
     let nearest = 1e9;
     for (const o of state.fish) {
-      if (o === f) continue;
-      const d = Math.hypot(o.x - cx, (o.y - cy) * 1.35);
+      if (o === f || o.dead) continue;
+      const d = Math.hypot(o.x-cx,(o.y-cy)*1.35)+18*Math.abs(f.depth-o.depth)
+        -Math.min(17,SPECIES[o.species].size*3);
       if (d < nearest) nearest = d;
     }
     const forward=(cx-f.x)*f.facing;
     const room=f.facing>0?xMax-f.x:f.x-xMin;
     const distance=Math.hypot(cx-f.x,cy-f.y);
-    const score=Math.min(95,nearest)+clamp(forward/2,-28,35)*clamp(room/54,0,1)
+    const center=Math.max(0,1-Math.hypot((cx-240)/105,(cy-130)/63));
+    const focus=f.species==='betta'||f.species==='koi'||f.species==='mermaid';
+    const space=state.fish.length>8&&!focus?-21:focus?12:0;
+    const score=center*space-visitorSpace(cx,cy)*100+Math.min(95,nearest)+clamp(forward/2,-28,35)*clamp(room/54,0,1)
       -Math.abs(distance-def.speed*4)*.25-Math.max(0,38-distance);
     if(score>bestScore){ bestScore=score; bestX=cx; bestY=cy; }
   }

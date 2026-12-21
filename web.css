@@ -20,9 +20,8 @@ body {
   min-height: 100vh;
   background: #071718;
   color: var(--ink);
-  font-family: "Microsoft YaHei", "PingFang SC", monospace;
-  -webkit-font-smoothing: none;
-  font-smooth: never;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -168,13 +167,14 @@ body {
 }
 
 .how-item {
-  background: rgba(9, 32, 50, 0.72);
-  border: 1px solid #95784b;
+  background: linear-gradient(155deg, #174549aa, #09272eaa);
+  border: 1px solid #83b7ae42;
+  box-shadow: inset 0 1px #f5d59b14;
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 12px;
   line-height: 1.7;
-  color: #d0e3d9;
+  color: #c5deda;
   letter-spacing: 0.5px;
 }
 
@@ -183,6 +183,15 @@ body {
   color: #ffda89;
   font-weight: normal;
   margin-right: 6px;
+}
+.how-item b::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  margin: 0 7px 2px 1px;
+  background: linear-gradient(135deg, #ffe5a2, #b9884b);
 }
 
 .share-foot {

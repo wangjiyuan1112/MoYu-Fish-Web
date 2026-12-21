@@ -97,14 +97,14 @@ const waterDepth = (() => {
     let useBack = false, useFront = false;
 
     // 两张透明层同时用于显示和遮挡，保留叶片之间的空隙、造景缩放与翻转。
-    function backdrop(t, light, state, editing, lowPower, drawFar) {
+    function backdrop(t, light, state, editing, lowPower) {
       useBack = state.fish.some(f => behind(f) > 0);
       useFront = layout.hasForeground();
       if (useBack) {
         back ??= layer();
         back.clearRect(0,0,480,270);
       }
-      world.drawBackdrop(ctx,t,light,false,lowPower,drawFar);
+      world.drawBackdrop(ctx,t,light,false,lowPower);
       if (useFront) {
         front ??= layer();
         front.clearRect(0,0,480,270);
@@ -142,7 +142,8 @@ const waterDepth = (() => {
 
     // 同一分辨率只用一张临时画布。不缩放原图，避免远景的透明鳍缘二次采样。
     function frame(source, f, night, time, effects=1, emitters=[]) {
-      const beam = world.sunlightAt(f.x,f.y,time)*(1-night);
+      const focus=ui.hoverFish===f || ui.tappedFish===f;
+      const beam=Math.min(1,world.sunlightAt(f.x,f.y,time)+(focus?.17:0))*(1-night);
       const depth = cruiseDepth(f);
       if (f.dead) return source;
       const {width:w,height:h} = source;
@@ -173,6 +174,21 @@ const waterDepth = (() => {
         pen.fillStyle = rim;
         pen.fillRect(0,0,w,h);
       }
+      // 沙地漫反射在鱼腹形成暖色，水层越远，反射越淡。
+      const bounce=smooth(1-(world.sandTop(f.x)-f.y)/92)*(1-night);
+      if(bounce>.02){
+        const sand=pen.createLinearGradient(0,h*.51,0,h);
+        sand.addColorStop(0,'#fff6b900');sand.addColorStop(1,'#ffdc87');
+        pen.fillStyle=sand;pen.globalAlpha=.41*bounce*(1+Math.min(0,depth)*.6);
+        pen.fillRect(0,0,w,h);
+      }
+      // 以已有透明度作蒙版，柔光沿尾鳍向尾柄消退。鱼帧均朝右。
+      if(beam>.04 && !lowPower && !fishUpright(f.species)){
+        const tail=pen.createLinearGradient(0,h*.2,w*.47,h*.48);
+        tail.addColorStop(0,'#fff6c8');tail.addColorStop(.38,'#ffe6ab80');tail.addColorStop(1,'#96edff00');
+        pen.globalAlpha=beam*(.32+.08*Math.sin(f.stroke*Math.PI*2))*(1+Math.min(0,depth)*.55);
+        pen.fillStyle=tail;pen.fillRect(0,0,w,h);
+      }
       // 水面折光落在背部，断开的亮面随波面舒展，避免亮线横穿眼睛和鱼腹。
       if (beam > .04) {
         const strength = (beam-.04) * (1+.58*Math.min(0,depth));
@@ -191,8 +207,14 @@ const waterDepth = (() => {
         pen.fillRect(-.33,-.33,.66,.66);
         pen.scale(1,2);
         pen.fillStyle = '#fff6c8';
-        pen.globalAlpha = strength*(.28+.09*drift);
+        pen.globalAlpha = strength*(.36+.12*drift);
         pen.fill(flecks());
+        if(!lowPower){
+          pen.translate(-.13+.08*swell,.082+.023*drift);
+          pen.scale(.58+.19*drift,.63);
+          pen.globalAlpha=strength*(.14+.09*swell);
+          pen.fill(flecks());
+        }
         pen.restore();
       }
       if(night>.01){
