@@ -40,9 +40,9 @@ window.AQSprites = (() => {
   // 按列逆采样，整列只落笔一次，避免透明尾鳍在切片交界处变深。
   function swim(ctx,base,id,phase){
     const {width:w,height:h}=base;
-    const koi=id==='koi', eel=id==='eel', ray=id==='ray', turtle=id==='turtle';
+    const koi=id==='koi', eel=id==='eel', ray=id==='ray';
     const reach=koi ? .85 : eel ? .94 : ray ? .68 : id==='mermaid' ? .77 : .68;
-    const sweep=koi ? .59 : eel ? 1.05 : ray ? .4 : id==='puff' ? .28 : turtle ? .16 : .69;
+    const sweep=koi ? .59 : eel ? 1.05 : ray ? .4 : id==='puff' ? .28 : .69;
     let source=w-1;
     for(let x=w-1;x>=0&&source>=0;x--){
       const u=source/w;
@@ -60,10 +60,6 @@ window.AQSprites = (() => {
         // 胸鳍从翼根抬起，尾丝随身体滞后。
         spread=.22*sin(phase-2*u)*Math.max(0,1-Math.abs(u-.55)*3.6);
         dy-=h*spread*.21;
-      }else if(turtle){
-        // 下缘两只鳍足反相划水，壳背保持稳定。
-        spread=.12*sin(phase)*(Math.exp(-110*(u-.64)**2)-.7*Math.exp(-110*(u-.17)**2));
-        dy+=h*spread*.38;
       }else if(id==='angel'||id==='sunfish'||id==='lionfish'){
         spread=.09*cos(phase-4*u)*sin(PI*u);
       }else if(id==='puff'){
@@ -94,13 +90,64 @@ window.AQSprites = (() => {
     }
   }
 
+  // 海龟以肩关节划水。坐标按图集中海龟原画的二倍像素标记。
+  // 每个姿态记录鳍尖相对肩的位置和鳍掌投影宽度，回程侧转以减少迎水面积。
+  const strokeKeys=[
+    [21,-166,.78],[93,-96,.91],[115,34,1],[46,134,1.04],
+    [-51,151,1],[-129,105,.86],[-155,58,.58],[-120,33,.4],
+    [-40,41,.38],[55,48,.47],[94,33,.55],[100,23,.56],
+    [99,17,.54],[91,6,.5],[76,-23,.43],[32,-107,.5]
+  ];
+  function flipperAt(phase){
+    const n=strokeKeys.length,k=(phase+1)%1*n,i=Math.floor(k),f=k-i;
+    return strokeKeys[i].map((b,j)=>{
+      const a=strokeKeys[(i+n-1)%n][j],c=strokeKeys[(i+1)%n][j],d=strokeKeys[(i+2)%n][j];
+      return b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
+    });
+  }
+  function turtleCycle(atlas){
+    const [x,y,right,bottom]=art.turtle;
+    function part(outline){
+      const c=newCanvas(508,274),p=c.getContext('2d');
+      p.clip(new Path2D(outline));
+      p.drawImage(atlas,x,y,right-x,bottom-y,0,0,508,274);
+      return c;
+    }
+    const body=part('M0 0H508V122L410 108Q328 154 274 157Q175 169 104 114L0 111Z');
+    const foot=part('M0 110L106 113Q128 128 161 139L109 210H0Z');
+    const fin=part('M235 268Q229 253 250 229L318 143Q340 102 356 112Q388 125 356 177L309 226Q260 270 235 268Z');
+    const far=newCanvas(508,274),shade=far.getContext('2d');
+    shade.drawImage(fin,0,0);shade.globalCompositeOperation='source-atop';
+    shade.fillStyle='#06596788';shade.fillRect(0,0,508,274);
+    return Array.from({length:96},(_,i)=>{
+      const frame=newCanvas(190,150),p=frame.getContext('2d'),u=i/96;
+      p.translate(95,75);p.scale(.317,.317);p.translate(-254,-137);
+      function arm(back){
+        const [dx,dy,width]=flipperAt(u-(back?.016:0));
+        const ax=dx+(back?24:0),ay=dy*(back?.84:1)+(back?-28:0);
+        p.save();p.translate(back?374:347,back?115:130);
+        p.rotate(Math.atan2(ay,ax));p.scale(Math.hypot(ax,ay)/169,width*(back?.83:1));
+        p.rotate(-2.245);
+        p.drawImage(back?far:fin,-347,-130);
+        p.restore();
+      }
+      arm(true);
+      p.save();p.translate(128,130);p.rotate(.12*sin(u*2*PI-.8));
+      p.drawImage(foot,-128,-130);p.restore();
+      p.drawImage(body,0,0);
+      arm(false);
+      return frame;
+    });
+  }
+
   function cycle(atlas,id){
+    if(id==='turtle')return turtleCycle(atlas);
     const [x,y,right,bottom,lw,lh]=art[id];
-    const res=['blue','yellow','clown','ray','turtle'].includes(id)?5:4;
+    const res=['blue','yellow','clown','ray'].includes(id)?5:4;
     const w=lw*res,h=lh*res,sw=right-x,sh=bottom-y;
     const base=newCanvas(w,h),p=base.getContext('2d');
     const scale=Math.min((w-5)/sw,(h-6)/sh);
-    const pad=['sunfish','turtle','jelly','mermaid','seahorse'].includes(id) ? .87 : id==='koi' ? .98 : .96;
+    const pad=['sunfish','jelly','mermaid','seahorse'].includes(id) ? .87 : id==='koi' ? .98 : .96;
     const dw=sw*scale*pad,dh=sh*scale*pad;
     p.imageSmoothingQuality='high';
     p.drawImage(atlas,x,y,sw,sh,(w-dw)/2,(h-dh)/2,dw,dh);

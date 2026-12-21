@@ -672,9 +672,10 @@ function turtleDrawScale() {
 function hitTurtleAt(x, y) {
   if (!turtle.active) return false;
   const scale = turtleDrawScale();
-  const bob = Math.sin(t * 1.6 + turtle.phase) * 2;
-  const dx = (x - turtle.x) / (36 * scale);
-  const dy = (y - (turtle.y + bob)) / (22 * scale);
+  const {bob,pitch}=turtlePose();
+  const u=(x-turtle.x)*turtle.dir/scale, v=(y-turtle.y-bob)/scale;
+  const dx=(u*Math.cos(pitch)+v*Math.sin(pitch))/36;
+  const dy=(-u*Math.sin(pitch)+v*Math.cos(pitch)+4)/22;
   return dx * dx + dy * dy <= 1;
 }
 
@@ -1461,6 +1462,12 @@ function petTurtle() {
 // ------------------------------------------------------------------
 // 海龟访客
 // ------------------------------------------------------------------
+// 一次划动包括前伸、下压、后扫、收鳍和滑行。推力峰值略晚于鳍尖下压。
+function turtlePose(){
+  const a=turtle.phase;
+  return {bob:1.35*Math.cos(a-.54),pitch:.052*Math.cos(a-.24)+.015*Math.sin(t*.73)};
+}
+
 function updateTurtle(dt) {
   if (!turtle.active) {
     turtle.timer -= dt;
@@ -1476,8 +1483,15 @@ function updateTurtle(dt) {
     }
     return;
   }
-  turtle.x += turtle.dir * turtle.speed * dt;
-  turtle.y += Math.sin(t * 0.7 + turtle.phase) * 2.0 * dt;
+  const a=turtle.phase;
+  // 约在周期的 70% 展鳍滑行，收鳍经过身体下方时保持连贯。
+  const coast=(1+Math.cos(a-1.4*Math.PI))*.5;
+  // 展鳍时降低拍频，长短滑行交替。推进速度在回程仍保持惯性。
+  const rate=.435-coast**3*(.15+.085*Math.sin(t*.51));
+  turtle.phase=(a+dt*rate*2*Math.PI)%(2*Math.PI);
+  const thrust=.5+.5*Math.cos(a-1.98);
+  turtle.x+=turtle.dir*turtle.speed*(.82+.57*thrust**2)*dt;
+  turtle.y+=Math.sin(t*.73)*1.45*dt;
   const margin=SP.FISH.turtle.w*turtleDrawScale()+4;
   if ((turtle.dir > 0 && turtle.x > W + margin) || (turtle.dir < 0 && turtle.x < -margin)) {
     turtle.active = false;
@@ -1488,14 +1502,15 @@ function updateTurtle(dt) {
 function drawTurtle() {
   if (!turtle.active) return;
   const sp = SP.FISH.turtle;
-  const idx = Math.floor((t*.68+turtle.phase)%1*sp.frames.length);
-  const dw = sp.w * 2, dh = sp.h * 2;
-  const bob = Math.sin(t * 1.6 + turtle.phase) * 2;
+  const idx = Math.floor(turtle.phase/(Math.PI*2)*sp.frames.length)%sp.frames.length;
+  const dw=sp.w*2,dh=dw*sp.frames[idx].height/sp.frames[idx].width;
+  const {bob,pitch}=turtlePose();
   const cxp = turtle.x, cyp = turtle.y + bob;
   const scale = turtleDrawScale();
   ctx.save();
   ctx.translate(cxp, cyp);
   ctx.scale(turtle.dir * scale, scale);
+  ctx.rotate(pitch);
   ctx.drawImage(sp.frames[idx], -Math.floor(dw / 2), -Math.floor(dh / 2), dw, dh);
   ctx.restore();
 }
