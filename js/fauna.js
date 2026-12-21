@@ -91,12 +91,25 @@ window.AQSprites = (() => {
   }
 
   // 海龟以肩关节划水。坐标按图集中海龟原画的二倍像素标记。
-  // 每个姿态记录鳍尖相对肩的位置和鳍掌投影宽度，回程侧转以减少迎水面积。
+  // 对照野生绿海龟的下压、内扫、回收、上举与前伸 (PMC9622894)。
+  // 局部坐标为前、下、向体外。肘先转向，鳍尖随后越过腹侧；末列控制鳍掌翻转。
   const strokeKeys=[
-    [21,-166,.78],[93,-96,.91],[115,34,1],[46,134,1.04],
-    [-51,151,1],[-129,105,.86],[-155,58,.58],[-120,33,.4],
-    [-40,41,.38],[55,48,.47],[94,33,.55],[100,23,.56],
-    [99,17,.54],[91,6,.5],[76,-23,.43],[32,-107,.5]
+    [36,-35,44,  12,-163,98,.72],
+    [42, -7,55,  17, -72,165,.94],
+    [40, 28,48,  16,  41,176,1],
+    [26, 50,37, -6, 124,131,1],
+    [ 2, 50,40, -52, 154, 62,.99],
+    [-22,35,42,-106, 130, 14,.93],
+    [-35,15,40,-151,  90,-18,.85],
+    [-28, 4,51,-157,  58, 17,.65],
+    [-10, 1,64,-124,  43, 91,.46],
+    [  9, 3,67, -70,  30,155,.52],
+    [ 20,-4,64, -30,   5,180,.47],
+    [ 28,-19,57, -9, -32,174,.48],
+    [ 31,-33,50, -6, -81,154,.48],
+    [ 30,-43,42, -12,-137,122,.57],
+    [ 28,-48,38, -8,-173, 90,.61],
+    [ 30,-46,39,  3,-179, 82,.62]
   ];
   function flipperAt(phase){
     const n=strokeKeys.length,k=(phase+1)%1*n,i=Math.floor(k),f=k-i;
@@ -116,19 +129,36 @@ window.AQSprites = (() => {
     const body=part('M0 0H508V122L410 108Q328 154 274 157Q175 169 104 114L0 111Z');
     const foot=part('M0 110L106 113Q128 128 161 139L109 210H0Z');
     const fin=part('M235 268Q229 253 250 229L318 143Q340 102 356 112Q388 125 356 177L309 226Q260 270 235 268Z');
-    const far=newCanvas(508,274),shade=far.getContext('2d');
-    shade.drawImage(fin,0,0);shade.globalCompositeOperation='source-atop';
-    shade.fillStyle='#06596788';shade.fillRect(0,0,508,274);
-    return Array.from({length:96},(_,i)=>{
-      const frame=newCanvas(190,150),p=frame.getContext('2d'),u=i/96;
+    // 将原画的鳍纹沿长轴展开，后面沿弯曲的鳍骨逐段贴回。
+    const blade=newCanvas(198,86),ink=blade.getContext('2d');
+    ink.translate(23,43);ink.rotate(-2.245);ink.drawImage(fin,-347,-130);
+    const far=newCanvas(198,86),shade=far.getContext('2d');
+    shade.drawImage(blade,0,0);shade.globalCompositeOperation='source-atop';
+    shade.fillStyle='#06596799';shade.fillRect(0,0,198,86);
+    return Array.from({length:144},(_,i)=>{
+      const frame=newCanvas(190,150),p=frame.getContext('2d'),u=i/144;
       p.translate(95,75);p.scale(.317,.317);p.translate(-254,-137);
+      const [ex,ey,ez,tx,ty,tz,roll]=flipperAt(u);
       function arm(back){
-        const [dx,dy,width]=flipperAt(u-(back?.016:0));
-        const ax=dx+(back?24:0),ay=dy*(back?.84:1)+(back?-28:0);
-        p.save();p.translate(back?374:347,back?115:130);
-        p.rotate(Math.atan2(ay,ax));p.scale(Math.hypot(ax,ay)/169,width*(back?.83:1));
-        p.rotate(-2.245);
-        p.drawImage(back?far:fin,-347,-130);
+        const side=back?-1:1,scale=back?.9:1;
+        // 同一个三维划程在两侧镜像，远侧根部藏在胸甲后。
+        const elbowX=ex-.59*side*ez,elbowY=ey+.26*side*ez;
+        const tipX=tx-.59*side*tz,tipY=ty+.26*side*tz;
+        // 保留肘部向外的弧度，限制侧视缩短时的折返。
+        const length=Math.max(1,Math.hypot(tipX,tipY));
+        const bend=clamp((tipX*elbowY-tipY*elbowX)/(length*length),-.29,.29);
+        const cx=.46*tipX-bend*tipY,cy=.46*tipY+bend*tipX;
+        p.save();p.translate(back?370:343,back?111:126);p.scale(scale,scale);
+        for(let j=-23;j<175;j+=1){
+          const s=j/169, k=2*s*(1-s);
+          const dx=2*((1-2*s)*cx+s*tipX),dy=2*((1-2*s)*cy+s*tipY);
+          const len=Math.hypot(dx,dy)||1;
+          const width=roll+(1-roll)*clamp(1-s*2,0,1);
+          p.save();
+          p.transform(dx/169,dy/169,-dy/len*width,dx/len*width,k*cx+s*s*tipX,k*cy+s*s*tipY);
+          p.drawImage(back?far:blade,23+j,0,1,86,-1.4,-43,4,86);
+          p.restore();
+        }
         p.restore();
       }
       arm(true);

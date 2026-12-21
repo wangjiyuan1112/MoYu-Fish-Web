@@ -1462,10 +1462,10 @@ function petTurtle() {
 // ------------------------------------------------------------------
 // 海龟访客
 // ------------------------------------------------------------------
-// 一次划动包括前伸、下压、后扫、收鳍和滑行。推力峰值略晚于鳍尖下压。
+// 下压、内扫后先回收再上举。身体响应稍晚于双鳍发力。
 function turtlePose(){
   const a=turtle.phase;
-  return {bob:1.35*Math.cos(a-.54),pitch:.052*Math.cos(a-.24)+.015*Math.sin(t*.73)};
+  return {bob:1.12*Math.cos(a+.63),pitch:.034*Math.cos(a+.85)+.012*Math.sin(t*.73)};
 }
 
 function updateTurtle(dt) {
@@ -1484,13 +1484,12 @@ function updateTurtle(dt) {
     return;
   }
   const a=turtle.phase;
-  // 约在周期的 70% 展鳍滑行，收鳍经过身体下方时保持连贯。
-  const coast=(1+Math.cos(a-1.4*Math.PI))*.5;
-  // 展鳍时降低拍频，长短滑行交替。推进速度在回程仍保持惯性。
-  const rate=.435-coast**3*(.15+.085*Math.sin(t*.51));
+  // 周期约四秒。下压快，回程慢，鳍尖到高位后略停再发力。
+  const power=(1+Math.cos(a-.89))*.5;
+  const rate=.218+.105*power**3+.014*Math.sin(t*.59);
   turtle.phase=(a+dt*rate*2*Math.PI)%(2*Math.PI);
-  const thrust=.5+.5*Math.cos(a-1.98);
-  turtle.x+=turtle.dir*turtle.speed*(.82+.57*thrust**2)*dt;
+  const drive=(1+Math.cos(a-1.62))*.5;
+  turtle.x+=turtle.dir*turtle.speed*(.84+.49*drive**2)*dt;
   turtle.y+=Math.sin(t*.73)*1.45*dt;
   const margin=SP.FISH.turtle.w*turtleDrawScale()+4;
   if ((turtle.dir > 0 && turtle.x > W + margin) || (turtle.dir < 0 && turtle.x < -margin)) {
