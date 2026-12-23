@@ -35,7 +35,7 @@ window.AQLayout = (() => {
       const [, x, y, front, scale=1] = names.get(key);
       const id = base(key);
       const img = sprites[id === 'coral' ? 'coralGarden' : id];
-      const w = img.logicalW, h = img.logicalH;
+      const w = img ? img.logicalW : 40, h = img ? img.logicalH : 30;
       const r = positions()[key] || {x, y, scale, flip:false, front:!!front};
       return { ...r, key, id, img, w, h };
     }
@@ -52,6 +52,7 @@ window.AQLayout = (() => {
     function refuge(f) {
       if (!state().decor.kelp) return null;
       const r = piece('kelp');
+      if (!r.img) return null;
       const x = clamp(r.x + 36*r.scale, 44, 436);
       const y = clamp(r.y + 68*r.scale, 86, Math.min(188,world.sandTop(x)-17));
       // 海草移出可游动的水层时，避险点不能留在空水域。
@@ -86,7 +87,7 @@ window.AQLayout = (() => {
       p.imageSmoothingQuality="high";
       // 调整色彩而不改变 alpha，点击遮挡继续沿用原图轮廓。
       if(!r.front && r.id!=='kelp')p.filter='saturate(.84) brightness(.96)';
-      p.drawImage(r.img,0,0,r.w,r.h);
+      if (r.img) p.drawImage(r.img,0,0,r.w,r.h);
       p.restore();
     }
     const ids=pieces.map(([k])=>base(k));
@@ -104,7 +105,7 @@ window.AQLayout = (() => {
         for (const [key] of pieces) {
           if (!current.decor[base(key)]) continue;
           const r=piece(key);
-          if(r.front!==front) continue;
+          if(!r.img || r.front!==front) continue;
           if(editing || r.id==='kelp'){stack.push({r});pen=null;continue;}
           if(!pen){
             const image=document.createElement('canvas');
@@ -189,7 +190,7 @@ window.AQLayout = (() => {
       const pos=positions();
       return pieces.some(([key,,,front])=>state().decor[base(key)] && (pos[key]?.front ?? front));
     }
-    return { point, refuge, draw, open, hasForeground };
+    return { point, refuge, draw, open, hasForeground, invalidate };
   }
   return { create, sanitize };
 })();

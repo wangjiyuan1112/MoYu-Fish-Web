@@ -90,7 +90,16 @@
     document.body.appendChild(root);
     document.body.classList.add('notice-open');
     document.addEventListener('keydown', onKey, true);
-    button.focus();
+    const resetNoticeScroll = () => {
+      card.scrollTop = 0;
+      root.scrollTop = 0;
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+      window.scrollTo(0, 0);
+    };
+    button.focus({ preventScroll: true });
+    resetNoticeScroll();
+    requestAnimationFrame(resetNoticeScroll);
   }
 
   function start() {

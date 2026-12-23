@@ -7,11 +7,18 @@
   const files={绯红:'crimson',白金:'platinum',极光:'aurora',
     黑曜:'obsidian',樱花:'sakura',星河:'galaxy'};
   const images={}, textures=new Map();
-  fish.ready=Promise.all(Object.entries(files).map(([strain,file])=>{
+  function loadStrain(strain){
+    if(images[strain]) return images[strain].decode();
     const image=images[strain]=new Image();
-    image.src='betta/'+file+'.webp';
+    image.src='betta/'+files[strain]+'.webp';
     return image.decode();
-  }));
+  }
+  fish.strainReady=strain=>Boolean(images[strain]&&images[strain].naturalWidth);
+  // 开局只有绯红斗鱼，其余色系等首屏后再取。
+  fish.playReady=loadStrain('绯红');
+  fish.ready=fish.playReady.then(()=>Promise.all(
+    Object.keys(files).filter(strain=>strain!=='绯红').map(loadStrain)
+  ));
 
   // 界面只缓存每个色系的一张底图，整幅画完再缩放，避免切片间的透明缝隙。
   const portraits = new Map();
@@ -19,6 +26,7 @@
   const brush = preview.getContext('2d');
   fish.drawPreview = (ctx, time, x, y, dw, dh, genes) => {
     const strain = genes?.strain || '绯红';
+    if (!fish.strainReady(strain)) return;
     if (!portraits.has(strain)) {
       const base = newCanvas(width, height);
       const p = base.getContext('2d');
@@ -41,6 +49,7 @@
 
   function texture(strain){
     if(textures.has(strain))return textures.get(strain);
+    if(!fish.strainReady(strain)) return null;
     const ctx=newCanvas(580,362).getContext('2d');
     ctx.drawImage(images[strain],0,0,580,362);
     let pixels;
@@ -210,7 +219,7 @@
   function portrait(ctx,phase,strain,turn=0,cycle=PI/2,wake=0){
     const source=texture(strain);
     if(!source){
-      ctx.drawImage(images[strain],0,0,width,height);
+      if(fish.strainReady(strain)) ctx.drawImage(images[strain],0,0,width,height);
       return;
     }
     pixels.fill(0);

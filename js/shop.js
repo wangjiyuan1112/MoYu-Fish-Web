@@ -4,6 +4,15 @@
 // ------------------------------------------------------------------
 const SHOP = { x: 22, y: 12, w: 436, h: 244 };
 
+function spriteFrames(sp, genes) {
+  if (!sp) return null;
+  if (sp.variant) {
+    const frames = sp.variant(genes && genes.koi);
+    return frames && frames.length ? frames : null;
+  }
+  return sp.frames && sp.frames.length ? sp.frames : null;
+}
+
 function drawTab(id, x, y, w, label, active) {
   const h = 20;
   const hov = ui.hover === id;
@@ -55,7 +64,10 @@ function drawShopCard(idx,key) {
   const phase=(t*def.rate*.147+idx*.37)%1;
   cardGlow(x+16,cy,14,hov);
   if (special) sp.drawPreview(ctx,t,x+16-dw/2,cy-dh/2,dw,dh);
-  else ctx.drawImage(sp.frames[Math.floor(phase*sp.frames.length)],x+16-dw/2,cy-dh/2,dw,dh);
+  else {
+    const frames = spriteFrames(sp);
+    if (frames) ctx.drawImage(frames[Math.floor(phase*frames.length)],x+16-dw/2,cy-dh/2,dw,dh);
+  }
   if(def.predator || danger){
     craft.box(ctx,x+1,y+23,32,11,2,'#79382d');
     txt(danger ? (def.predator?'会捕食':'被捕食') : '掠食',x+17,y+23.5,{size:10,align:'center',color:'#ffe0bc',shadow:false});
@@ -126,7 +138,10 @@ function drawSellCard(f, idx, y0) {
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   if (f.species==='betta') sp.drawPreview(ctx,t,x+17-dw/2,y+26-dh/2,dw,dh,f.genes);
-  else ctx.drawImage((sp.variant?.(f.genes.koi)||sp.frames)[0], Math.round(x + 4 + (26 - dw) / 2), Math.round(y + 13 + (26 - dh) / 2), dw, dh);
+  else {
+    const frames = spriteFrames(sp, f.genes);
+    if (frames) ctx.drawImage(frames[0], Math.round(x + 4 + (26 - dw) / 2), Math.round(y + 13 + (26 - dh) / 2), dw, dh);
+  }
   ctx.restore();
   txt(f.nickname, x + 33, y + 5, { size: Math.min(13,63/f.nickname.length), color: hov ? '#fff5d6' : '#ffe9a8' });
   txt(`${q.name} Lv.${f.level}`, x + 33, y + 20, { color: q.color, shadow: false });
@@ -224,7 +239,10 @@ function drawShopGuide(keys){
   const s=Math.min(62/sp.w,34/sp.h),w=sp.w*s,dh=sp.h*s;
   const a=x+34-w/2,b=y+18-dh/2;
   if(key==='betta')sp.drawPreview(ctx,t,a,b,w,dh);
-  else ctx.drawImage(sp.frames[Math.floor(t*.48*sp.frames.length)%sp.frames.length],a,b,w,dh);
+  else {
+    const frames = spriteFrames(sp);
+    if (frames) ctx.drawImage(frames[Math.floor(t*.48*frames.length)%frames.length],a,b,w,dh);
+  }
   const title=key==='koi'?'长鳍锦鲤 · 五色随机':def.name+' · 缸内 '+speciesCount(key)+' 条';
   const gap=def.price-state.coins;
   const info=risk.length?'混养风险 · '+risk[0]+(risk.length>1?' 等'+risk.length+'条':''):
@@ -251,8 +269,11 @@ function drawShopPortrait(){
   const w=sp.w*scale,h=sp.h*scale;
   cardGlow(x+74,y+42,36,true);
   if (key==='betta') sp.drawPreview(ctx,t,x+74-w/2,y+42-h/2,w,h);
-  else ctx.drawImage(sp.frames[Math.floor(t*def.rate*.147*sp.frames.length)%sp.frames.length],
-    x+74-w/2,y+42-h/2,w,h);
+  else {
+    const frames = spriteFrames(sp);
+    if (frames) ctx.drawImage(frames[Math.floor(t*def.rate*.147*frames.length)%frames.length],
+      x+74-w/2,y+42-h/2,w,h);
+  }
   txt(def.name,x+74,y+81,{size:14,align:'center',color:'#ffe3a3'});
   ctx.restore();
 }

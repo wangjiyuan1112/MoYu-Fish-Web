@@ -16,6 +16,36 @@ let canvasScale = 2;
 canvas.width = W * canvasScale;
 canvas.height = H * canvasScale;
 ctx.setTransform(canvasScale,0,0,canvasScale,0,0);
+
+function paintBootScreen(message) {
+  ctx.save();
+  ctx.setTransform(canvasScale, 0, 0, canvasScale, 0, 0);
+  ctx.fillStyle = '#0e4a56';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffe7a8';
+  ctx.font = '15px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(message || '鱼缸正在注水…', W / 2, H / 2);
+  ctx.restore();
+}
+
+function paintBootScene() {
+  if (!WORLD || typeof WORLD.drawBackdrop !== 'function') {
+    paintBootScreen();
+    return;
+  }
+  const hour = hourOverride ?? new Date().getHours() + new Date().getMinutes() / 60;
+  const bootLight = WORLD.lightingAt(hour);
+  ctx.save();
+  ctx.setTransform(canvasScale, 0, 0, canvasScale, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  WORLD.drawBackdrop(ctx, 0, bootLight, true, false, true);
+  WORLD.drawTank(ctx, 0, bootLight, WORLD.TANKS.classic);
+  ctx.restore();
+}
+
+paintBootScreen();
 const SAVE_KEY = 'moyu-aquarium-save-v1';
 let storageBlocked = false;
 let storageNotice = '';
@@ -1501,9 +1531,19 @@ function updateTurtle(dt) {
   }
 }
 
+function fishSpriteReady(f) {
+  const sp = SP.FISH[f.species];
+  if (!sp) return false;
+  if (f.species === 'betta') return Boolean(sp.strainReady && sp.strainReady(f.genes && f.genes.strain || '绯红'));
+  if (f.species === 'koi') return Boolean(sp.frames && sp.frames.length);
+  if (f.species === 'puffer' && f.puffTimer > 0) return Boolean(sp.puff && sp.puff.length);
+  return Boolean(sp.frames && sp.frames.length);
+}
+
 function drawTurtle() {
   if (!turtle.active) return;
   const sp = SP.FISH.turtle;
+  if (!sp.frames.length) return;
   const idx = Math.floor(turtle.phase/(Math.PI*2)*sp.frames.length)%sp.frames.length;
   const dw=sp.w*2,dh=dw*sp.frames[idx].height/sp.frames[idx].width;
   const {bob,pitch}=turtlePose();
@@ -2382,6 +2422,7 @@ function drawFishAll() {
     }
   }
   for (const f of fishOrder) {
+    if (!fishSpriteReady(f)) continue;
     const spot = fishAnchor(f);
     const { sp, puffed, g, sw, sh, dw, dh, cxp, cyp } = spot;
     const idx = f.dead ? 0 : Math.floor((f.stroke||0)*sp.frames.length);
@@ -2731,7 +2772,8 @@ function drawHudActions() {
     const offset=8*(1-ease);
     ctx.save();
     ctx.globalAlpha=ease;
-    const x=308.5+offset;
+    // 网页版不放关闭按钮，其余按钮右移贴住「⋯」，点击范围大小不变。
+    const x=(isDesktop?308.5:336)+offset;
     glassButton('book:open',x,y,52);
     craft.icon(ctx,'book',x+14,y+12,16.6);
     ctx.font='bold 10.5px "Microsoft YaHei",sans-serif';
@@ -2748,8 +2790,10 @@ function drawHudActions() {
     }
     glassButton('hud:settings',x+82.5,y);
     craft.icon(ctx,'settings',x+94.5,y+12,14.7);
-    glassButton('hud:close',x+109.5,y);
-    craft.icon(ctx,'close',x+121.5,y+12,17.5);
+    if (isDesktop) {
+      glassButton('hud:close',x+109.5,y);
+      craft.icon(ctx,'close',x+121.5,y+12,17.5);
+    }
     ctx.restore();
   }
   glassButton('hud:menu',446.5,y);
@@ -2821,7 +2865,7 @@ function drawHintAndToasts() {
   const hudTipShowing = !ui.modal && !ui.menu && HUD_TIPS[ui.hover];
   const toastOn = toasts.length > 0 || toastLeaving;
   if (!visit && !ui.actionsOpen && !state.tutorialDone && sessionT < 22 && !toastOn && !hudTipShowing) {
-    const text = '单击投喂 · 双击召唤 · 摸头增进感情';
+    const text = '点空白投喂 · 点小鱼摸头';
     const w = Math.ceil(measureText(text)) + 40;
     const x = Math.round((W - w) / 2);
     const y = 39;
@@ -3052,7 +3096,7 @@ function drawHoverCard() {
 // 帮助 / 关于
 // ------------------------------------------------------------------
 const HELP_SHARED = [
-  '单击水面投喂，双击空白玻璃召唤附近的小鱼。',
+  '点空白水面投喂，点小鱼摸头。双击空白玻璃召唤附近的小鱼。',
   '亲密度五档：陌生、熟悉、亲近、喜爱、挚友。',
   '安全饱腹时手喂也加亲密度，过饱后再喂就不加。',
   '过饱会鼓肚减速，连吃四粒会撑死，可点捞或一键捞走。',
@@ -3814,11 +3858,7 @@ function setResizeBadge(text) {
   if (badge) badge.textContent = text || '';
 }
 
-function syncCanvasResolution(knownWidth) {
-  if (!isDesktop) return;
-  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-  const winW = knownWidth || (typeof window !== 'undefined' && window.innerWidth) || W;
-  const target = clamp(Math.round(((winW * dpr) / W) * 2) / 2, 2, 3);
+function applyCanvasScale(target) {
   if (target === canvasScale) return;
   canvasScale = target;
   canvas.width = Math.round(W * target);
@@ -3828,7 +3868,27 @@ function syncCanvasResolution(knownWidth) {
   if (state && !sheetMode) {
     drawScene();
     drawUI();
+  } else if (!state) {
+    // 分辨率变化会清空画布；开缸完成前按新的 canvasScale 重画加载画面。
+    paintBootScene();
   }
+}
+
+function syncCanvasResolution(knownWidth) {
+  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+  if (isDesktop) {
+    const winW = knownWidth || (typeof window !== 'undefined' && window.innerWidth) || W;
+    const target = clamp(Math.round(((winW * dpr) / W) * 2) / 2, 2, 3);
+    applyCanvasScale(target);
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  if (!(rect.width > 0)) return;
+  // 网页按显示宽度 × 像素密度；保持至少 2×，上限 3×，总像素不超过 1920×1080。
+  const raw = (rect.width * dpr) / W;
+  const pixelCap = Math.sqrt((1920 * 1080) / (W * H));
+  const target = clamp(Math.round(raw * 2) / 2, 2, Math.min(3, pixelCap));
+  applyCanvasScale(target);
 }
 
 function applyDragSnapClasses(info) {
@@ -4001,7 +4061,7 @@ function bindEvents() {
   canvas.addEventListener('contextmenu', onContextMenu);
   if (isDesktop && api && api.dragStart) bindDragBar();
   if (isDesktop && api && api.resizeStart) bindResizeHandles();
-  if (isDesktop) window.addEventListener('resize', () => { if (!activeResize) syncCanvasResolution(); });
+  window.addEventListener('resize', () => { if (!activeResize) syncCanvasResolution(); });
   window.addEventListener('keydown', (e) => {
     if (activeDrag && e.key === 'Alt') {
       e.preventDefault();
@@ -4191,7 +4251,17 @@ function testHover(id) {
 }
 
 async function boot() {
-  await Promise.all([SP.ready, WORLD.ready, SP.FISH.betta.ready, SP.decorReady, craft.ready]);
+  const qBoot = new URLSearchParams(location.search);
+  if (qBoot.get('hour') != null && Number.isFinite(Number(qBoot.get('hour')))) hourOverride = Number(qBoot.get('hour'));
+  const sceneReady = WORLD.sceneReady || WORLD.ready;
+  sceneReady.then(() => { if (!state) paintBootScene(); }).catch(() => paintBootScreen());
+  await Promise.all([
+    SP.playReady || SP.ready,
+    sceneReady,
+    SP.FISH.betta.playReady || SP.FISH.betta.ready,
+    craft.ready,
+  ]);
+  if (!state) paintBootScene();
   api = window.aquarium || null;
   isDesktop = Boolean(api && api.isDesktop);
   if (isDesktop) document.body.classList.add('desktop');
@@ -4201,6 +4271,9 @@ async function boot() {
   }
   isTest = Boolean(info.isTest);
   scenario = info.scenario || '';
+  if (isTest) {
+    await Promise.all([SP.ready, WORLD.ready, SP.FISH.betta.ready, SP.decorReady, craft.ready]);
+  }
   desktopDev = isDesktop && !info.packaged;
   if (isDesktop) {
     desktopOnTop = info.alwaysOnTop !== false;
@@ -4208,6 +4281,10 @@ async function boot() {
   }
   desktopPrefs = info.preferences || {};
   if (isDesktop) syncCanvasResolution(info.screen && info.screen.width);
+  else {
+    syncCanvasResolution();
+    requestAnimationFrame(() => syncCanvasResolution());
+  }
   // 浏览器预览参数
   const q = new URLSearchParams(location.search);
   if (q.get('fresh') === '1' && (isTest || ['localhost','127.0.0.1'].includes(location.hostname))) {
@@ -4219,6 +4296,7 @@ async function boot() {
   bindEvents();
 
   if (scenario === 'sheet') {
+    await Promise.all([SP.ready, WORLD.ready, SP.FISH.betta.ready, SP.decorReady, craft.ready]);
     renderSheet();
     if (isTest && api && api.test) {
       await wait(300);
@@ -4326,6 +4404,9 @@ async function boot() {
   }
 
   requestAnimationFrame(frame);
+  Promise.all([SP.ready, WORLD.ready, SP.FISH.betta.ready, SP.decorReady]).then(() => {
+    if (layout && layout.invalidate) layout.invalidate();
+  }).catch(() => {});
 
   if (isTest && scenario === 'initial') {
     await wait(900);

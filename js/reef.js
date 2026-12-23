@@ -226,7 +226,8 @@
   try { choice ||= localStorage.getItem(key); } catch {}
   let scene=scenes.find(item=>item.id===choice) || scenes[1];
   // 首屏只等当前场景底图；另外两处在空闲时再取，切换场景时立即补载。
-  const ready=Promise.all([sprites.ready, loadScene(scene)]).then(()=>{
+  const sceneReady=loadScene(scene);
+  const ready=Promise.all([sprites.ready, sceneReady]).then(()=>{
     const later=()=>{ for(const item of scenes) loadScene(item); };
     if(typeof requestIdleCallback==='function') requestIdleCallback(later,{timeout:1500});
     else setTimeout(later,500);
@@ -503,7 +504,7 @@
     ctx.restore();
   }
   window.AQWorld = {
-    TANK_VIEW, TANKS, ready, sandTop, lightingAt, drawKelp,
+    TANK_VIEW, TANKS, ready, sceneReady, sandTop, lightingAt, drawKelp,
     nextScene, drawShrimp, sunlightAt,
     shrimpFloor(u){
       return sandTop(u)+(scene.id==='D'?10:scene.id==='A'?2:0);

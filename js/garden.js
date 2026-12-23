@@ -61,7 +61,10 @@
       DECOR[id]=img;
     }
   }
-  const decorReady = Promise.all([loadDecor('decor.webp',regions),loadDecor('voyage.webp',voyage)]);
+  // 造景图集较大，等开局鱼群就绪后再下载，避免挡住首屏。
+  const decorReady = (window.AQSprites.playReady || Promise.resolve()).then(() =>
+    Promise.all([loadDecor('decor.webp',regions),loadDecor('voyage.webp',voyage)])
+  );
   EXTRA.aerator=make(30,20,({box,oval,stroke})=>{
     box(0,2,30,17,5,'#123748');box(1,2,28,14,4,'#489598');
     box(2,1,26,12,4,'#bce7dc');box(4,3,15,8,3,'#174e62');

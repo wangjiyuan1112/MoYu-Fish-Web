@@ -299,7 +299,9 @@ function drawBook() {
       sp.drawPreview(ctx,t,x-w/2,y-h/2,w,h,f.genes);
       return;
     }
-    const frame=(sp.variant?.(f.genes.koi)||sp.frames)[Math.floor(t*.6*sp.frames.length)%sp.frames.length];
+    const frames=sp.variant?.(f.genes.koi)||sp.frames;
+    if(!frames || !frames.length) return;
+    const frame=frames[Math.floor(t*.6*frames.length)%frames.length];
     ctx.drawImage(habitat.paint(frame,f.genes),x-sp.w*scale/2,y-sp.h*scale/2,sp.w*scale,sp.h*scale);
   }
   if(bookTab===3) return drawCompanions(text,portrait);

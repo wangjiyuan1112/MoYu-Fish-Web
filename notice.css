@@ -27,11 +27,16 @@
 }
 
 .moyu-notice-card h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin: 0 0 10px;
+  padding-bottom: 4px;
   font-size: 18px;
   font-weight: normal;
   letter-spacing: 1px;
   color: #ffda89;
+  background: #0a2e40;
 }
 
 .moyu-notice-card h3 {
@@ -47,6 +52,8 @@
 }
 
 .moyu-notice-ok {
+  position: sticky;
+  bottom: 0;
   display: block;
   width: 100%;
   margin-top: 14px;
@@ -108,5 +115,36 @@ body.notice-open {
     max-height: calc(100vh - 20px);
     font-size: 14px;
     padding: 14px 14px 12px;
+  }
+}
+
+/* 手机横屏：标题和「知道了」始终留在卡片可视区内 */
+@media (max-height: 500px) {
+  .moyu-notice {
+    padding: 8px;
+    align-items: center;
+  }
+
+  .moyu-notice-card {
+    width: min(520px, 100%);
+    max-height: calc(100vh - 16px);
+    padding: 10px 12px 10px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .moyu-notice-card h2 {
+    margin-bottom: 6px;
+    font-size: 16px;
+  }
+
+  .moyu-notice-card h3 {
+    margin: 8px 0 2px;
+    font-size: 14px;
+  }
+
+  .moyu-notice-ok {
+    margin-top: 10px;
+    padding: 7px 10px;
   }
 }

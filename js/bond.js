@@ -176,7 +176,7 @@ function drawCompanions(text,portrait){
   pxRect(56,156,365,7,'#21455b',2);
   if(f.bond)pxRect(56,156,3.65*f.bond,7,'#f688aa',2);
   text(BONDS[level][2],240,173,mint,13,'center');
-  text('摸头 +3 / 10 秒 · 手喂 +5 / 分钟 · 双击空白玻璃召唤',240,198,'#c1d5df',12,'center');
+  text('点小鱼摸头 +3 / 10 秒 · 点空白投喂 · 双击空白召唤',240,198,'#c1d5df',12,'center');
   drawTab('pal:back',55,226,90,'‹ 上一条',false);
   text((i+1)+' / '+list.length,240,230,gold,13,'center');
   drawTab('pal:next',330,226,90,'下一条 ›',false);

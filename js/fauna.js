@@ -194,13 +194,20 @@ window.AQSprites = (() => {
   const atlas=new Image();
   atlas.src='shoal.webp';
   const koi=new Image(),visitors=new Image(),guests={};
-  koi.src='koi.webp';
-  visitors.src='visitors.webp';
   function crop(name,x,y,w,h,...cuts){
     const c=guests[name]=newCanvas(w,h),p=c.getContext('2d');
     p.drawImage(visitors,x,y,w,h,0,0,w,h);
     for(const cut of cuts)p.clearRect(...cut);
   }
+  const built=new Set();
+  function buildSpecies(id){
+    if(built.has(id))return;
+    const frames=cycle(id==='koi'?koi:atlas,id);
+    if(id==='puff')FISH.puffer.puff=frames;
+    else FISH[id].frames=frames;
+    built.add(id);
+  }
+  const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 
   // 根据原画暖色斑纹与明暗分离金鳞和底色，保留薄鳍透明度。
   const palettes={红金:[209,24,29],蓝金:[20,93,194],黑金:[24,32,49],白金:[238,244,249]};
@@ -227,17 +234,29 @@ window.AQSprites = (() => {
     }
     return variants.get(color);
   };
-  const ready=Promise.all([atlas.decode(),koi.decode(),visitors.decode()]).then(()=>{
+  // 首屏只等鱼群图集和开局三种小鱼；锦鲤、访客和其余姿态随后补齐。
+  const playReady=atlas.decode().then(()=>{
+    shrimp.getContext('2d').drawImage(atlas,1113,804,250,88,0,0,250,88);
+    for(const id of ['clown','blue','yellow']) buildSpecies(id);
+  });
+  const shoalReady=playReady.then(async()=>{
+    await pause();
+    for(const id of Object.keys(art)){
+      if(id==='koi')continue;
+      buildSpecies(id);
+      if(id==='turtle'||id==='puff') await pause();
+    }
+  });
+  const ready=shoalReady.then(()=>{
+    koi.src='koi.webp';
+    visitors.src='visitors.webp';
+    return Promise.all([koi.decode(),visitors.decode()]);
+  }).then(()=>{
     crop('whale',0,0,1246,310);
     crop('dolphin',45,315,575,564,[0,510,343,55],[517,420,58,145]);
     crop('jelly',575,312,590,613,[0,0,50,435]);
     crop('shell',10,827,464,423,[380,0,84,53]);
-    for(const id of Object.keys(art)){
-      const frames=cycle(id==='koi'?koi:atlas,id);
-      if(id==='puff')FISH.puffer.puff=frames;
-      else FISH[id].frames=frames;
-    }
-    shrimp.getContext('2d').drawImage(atlas,1113,804,250,88,0,0,250,88);
+    buildSpecies('koi');
   });
-  return {FISH,guests,newCanvas,clamp,shrimp,ready};
+  return {FISH,guests,newCanvas,clamp,shrimp,ready,playReady};
 })();
