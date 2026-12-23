@@ -271,7 +271,7 @@ window.AQCraft=(()=>{
     ctx.restore();
   }
   const icons={};
-  const ready=Promise.all(['shop','book','sound','settings'].map(async key=>{
+  const ready=Promise.all(['shop','book','sound','settings','close'].map(async key=>{
     const img=new Image();
     img.src='hud/'+key+'.png';
     try {

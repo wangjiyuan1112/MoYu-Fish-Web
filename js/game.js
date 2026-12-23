@@ -63,7 +63,7 @@ function emptyDecor() {
 }
 
 const PET_TEXT = ['好舒服~', '咕噜咕噜', '再摸一下', '开心！', '喜欢你~', '嘿嘿'];
-const HUD_TIPS = { 'hud:shop': '海底鱼店', 'hud:sound': '音效', 'hud:settings': '设置' };
+const HUD_TIPS = { 'hud:shop': '海底鱼店', 'hud:sound': '音效', 'hud:settings': '设置', 'hud:close': '关闭游戏' };
 
 // ------------------------------------------------------------------
 // 运行时数据
@@ -2731,7 +2731,7 @@ function drawHudActions() {
     const offset=8*(1-ease);
     ctx.save();
     ctx.globalAlpha=ease;
-    const x=337+offset;
+    const x=308.5+offset;
     glassButton('book:open',x,y,52);
     craft.icon(ctx,'book',x+14,y+12,16.6);
     ctx.font='bold 10.5px "Microsoft YaHei",sans-serif';
@@ -2748,6 +2748,8 @@ function drawHudActions() {
     }
     glassButton('hud:settings',x+82.5,y);
     craft.icon(ctx,'settings',x+94.5,y+12,14.7);
+    glassButton('hud:close',x+109.5,y);
+    craft.icon(ctx,'close',x+121.5,y+12,17.5);
     ctx.restore();
   }
   glassButton('hud:menu',446.5,y);
@@ -3605,6 +3607,8 @@ function performAction(id) {
     case 'hud:settings':
     case 'menu:prefs':
       ui.menu = null; ui.modal = 'prefs'; selectedBackup=0; refreshBackups(); break;
+    case 'hud:close':
+      ui.menu = null; ui.actionsOpen = false; quitApp(); break;
     case 'menu:layout':
       ui.menu = null; ui.tappedFish = null;
       editing = layout.open();
