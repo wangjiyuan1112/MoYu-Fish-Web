@@ -94,7 +94,7 @@ const waterDepth = (() => {
     }
     let back, front, tile;
     const tints = new Map();
-    let useBack = false, useFront = false;
+    let useBack = false, useFront = false, wide = false;
 
     // 两张透明层同时用于显示和遮挡，保留叶片之间的空隙、造景缩放与翻转。
     function backdrop(t, light, state, editing, lowPower) {
@@ -104,7 +104,8 @@ const waterDepth = (() => {
         back ??= layer();
         back.clearRect(0,0,480,270);
       }
-      world.drawBackdrop(ctx,t,light,false,lowPower);
+      wide = state.tank === 'classic';
+      world.drawBackdrop(ctx,t,light,false,lowPower,wide);
       if (useFront) {
         front ??= layer();
         front.clearRect(0,0,480,270);
@@ -113,13 +114,13 @@ const waterDepth = (() => {
     }
     function scenery(t, night, editing) {
       const pen = useBack ? back : ctx;
-      world.drawGrass(pen,t,night);
+      world.drawGrass(pen,t,night,wide);
       layout.draw(false,t,editing,pen);
       if (!useBack) return;
       ctx.drawImage(back.canvas,0,0,480,270);
       // 岩石本身已经在背景中。仅在合成完毕的遮挡层补入岩石轮廓。
       back.fillStyle = '#000';
-      back.fill(world.rocks);
+      back.fill(world.rocks(wide));
     }
     function foreground() {
       if (useFront) ctx.drawImage(front.canvas,0,0,480,270);

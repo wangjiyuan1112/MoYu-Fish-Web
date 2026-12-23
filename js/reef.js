@@ -36,8 +36,8 @@
 
   const TANKS = {
     classic: {
-      id: 'classic', shape: 'wood', name: '原木小缸', price: 0,
-      desc: '暖色原木与黄铜包角，缸底镶有青釉鱼纹。',
+      id: 'classic', shape: 'goldline', name: '细金边小缸', price: 0,
+      desc: '水景铺到细金边，缸底嵌着一尾金色小鱼。',
     },
     glass: {
       id: 'glass', shape: 'glass', name: '超白玻璃缸', price: 1280,
@@ -61,6 +61,13 @@
 
   const sprites = window.AQSprites;
   const {x,y,w,h} = TANK_VIEW;
+  // 试稿把旧玻璃口上下的反光边裁掉，再等比铺满画布。只变换水景和它的遮挡层，
+  // 保持鱼、设备、玩家造景和点击坐标不变，避免两侧的物件被裁出画面。
+  const zoom = 270 / (h - 3);
+  const cover = new DOMMatrix([zoom,0,0,zoom,240*(1-zoom),-(y+2)*zoom]);
+  function fillView(ctx) {
+    ctx.transform(cover.a,cover.b,cover.c,cover.d,cover.e,cover.f);
+  }
   sprites.FISH.betta.displayScale=2.32;
 
   function drawShrimp(ctx,t,nibble,gait){
@@ -203,6 +210,10 @@
     s.openWater=new Path2D();
     s.openWater.rect(x,y,w,h);
     s.openWater.addPath(s.rocks);
+    s.wideRocks=new Path2D();
+    s.wideRocks.addPath(s.rocks,cover);
+    s.wideWater=new Path2D();
+    s.wideWater.addPath(s.openWater,cover);
     return s.picture.decode();
   })]);
 
@@ -450,8 +461,9 @@
   }
 
   // 每条叶片根部固定，叶尖随流弯曲，亮面和背面沿同一叶脉生长。
-  function grass(ctx,t,night) {
+  function grass(ctx,t,night,wide=false) {
     ctx.save();
+    if(wide) fillView(ctx);
     for(const [u,v,size,dir] of scene.beds){
       const color=ctx.createLinearGradient(0,v,0,v-size*.82);
       color.addColorStop(0,'#225c54'); color.addColorStop(.55,'#c69638');
@@ -488,14 +500,15 @@
     },
     get sceneName(){return scene.name;},
     get sceneId(){return scene.id;},
-    get rocks(){return scene.rocks;},
-    get openWater(){return scene.openWater;},
+    rocks(wide){return wide ? scene.wideRocks : scene.rocks;},
+    openWater(wide){return wide ? scene.wideWater : scene.openWater;},
     drawGrass:grass, tankAccents,
-    drawBackdrop(ctx,t,light,withGrass=true,lowPower=false) {
+    drawBackdrop(ctx,t,light,withGrass=true,lowPower=false,wide=false) {
       const {night,hour}=light;
       const morning=Math.max(0,1-Math.abs(hour-7)/2)*(1-night);
       const evening=hour>12 ? light.dusk : 0;
       ctx.save();
+      if(wide) fillView(ctx);
       ctx.drawImage(scene.picture,x,y,w,h);
       ctx.fillStyle='rgba(245,127,49,'+evening*.24+')';
       ctx.fillRect(x,y,w,h);
@@ -513,10 +526,14 @@
     drawLighting(ctx,light){
       ctx.save();
       ctx.fillStyle='rgba(2,30,53,'+light.night*.12+')';
-      ctx.fillRect(x,y,w,h);
+      ctx.fillRect(0,0,480,270);
       ctx.restore();
     },
     drawTank(ctx,t,light,style) {
+      if(style.id==='classic'){
+        ctx.drawImage(frames.classic,0,0,480,270);
+        return;
+      }
       ctx.save();
       const ratio=ctx.canvas.width/480;
       for(const side of [0,1]){
@@ -549,7 +566,10 @@
     },
     tankLayer(style){return frames[style.id];},
     drawPreview(ctx,id,x,y,w,h){
-      ctx.drawImage(scene.picture,x,y,w,h);
+      if(id==='classic'){
+        const sw=scene.picture.width*480/(zoom*TANK_VIEW.w);
+        ctx.drawImage(scene.picture,(scene.picture.width-sw)/2,0,sw,scene.picture.height,x,y,w,h);
+      }else ctx.drawImage(scene.picture,x,y,w,h);
       ctx.drawImage(frames[id],x,y,w,h);
     }
   };

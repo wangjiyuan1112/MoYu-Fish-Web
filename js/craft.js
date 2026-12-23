@@ -107,17 +107,30 @@ window.AQCraft=(()=>{
     star:{"edge":"#18163d","side":"#3c407e","light":"#938bc9","trim":"#b8faff","inlay":"#272654"},
     brass:{"edge":"#281e1c","side":"#784128","light":"#ebb46c","trim":"#ffdb90","inlay":"#144453"},
     royal:{"edge":"#794008","side":"#dfa018","light":"#fff5a2","trim":"#fff8c8","inlay":"#8d2718"},
-    classic:{edge:'#553326',side:'#965637',light:'#e8ac68',trim:'#ffd88e',inlay:'#155254'},
     glass:{edge:'#376964',side:'#83bdb4',light:'#d9fff5',trim:'#f2ffdc',inlay:'#397f83'},
     modern:{edge:'#1f3033',side:'#435153',light:'#8d9b8c',trim:'#ffdfa0',inlay:'#243e41'},
     electronic:{edge:'#142438',side:'#253847',light:'#3d6874',trim:'#64ebd4',inlay:'#143d46'}
   };
   function frame(id,view){
-    const {edge,side,light,trim,inlay}=finishes[id];
     const canvas=window.AQSprites.newCanvas(1440,810);
     const c=canvas.getContext('2d');c.scale(3,3);
+
+    if(id==='classic'){
+      // 480 × 270 画布上很窄的双层缸沿，底部鱼纹只占中间的 16%。
+      for(const [inset,width,color] of [[1.1,2.2,'#112e38'],[2.75,1.1,'#f9d79a'],[3.85,1.1,'#1c505b']]){
+        c.lineWidth=width;c.strokeStyle=color;
+        c.strokeRect(inset,inset,480-2*inset,270-2*inset);
+      }
+      c.translate(240,264);
+      const crest='M-38 3.3C-18 3.3 -18 -5.2 0 -5.2S18 3.3 38 3.3';
+      fill(c,crest+'V5H-38Z','#123946');
+      stroke(c,crest+' M-17 1.4h5.6l1.8-1 M9.6 .4l1.8 1H17','#ffe0a1',.8);
+      fishSeal(c,0,.2,.61,'#ffe3a9');
+      return canvas;
+    }
+    const {edge,side,light,trim,inlay}=finishes[id];
     const {x,y,w,h}=view;
-    const isGlass=id==='glass',isWood=id==='classic';
+    const isGlass=id==='glass';
     const material=[edge,light,side,side,edge];
     box(c,0,0,480,270,6,edge);
     for(const a of [0,470]){
@@ -126,23 +139,6 @@ window.AQCraft=(()=>{
     }
     box(c,0,0,480,27,5,material);
     box(c,0,249,480,21,4,material);
-    if(isWood){
-      for(const side of [0,1]){
-        c.save();c.translate(side?480:0,26);if(side)c.scale(-1,1);
-        for(let i=0;i<46;i++){
-          const u=1+(i*17%37)*.2,v=(i*79)%209;
-          c.beginPath();c.moveTo(u,v);
-          c.quadraticCurveTo(u+Math.sin(i)*2,v+5,u+.4,v+6+i%17);
-          c.strokeStyle=i%3?'#471f1640':'#ffdc945e';c.lineWidth=.35+(i%4)*.12;c.stroke();
-        }
-        c.restore();
-      }
-      for(let i=0;i<140;i++){
-        const u=9+(i*139)%460, v=254+((i*71)%120)/10;
-        c.fillStyle=i%3?'#42110835':'#ffce8050';
-        c.beginPath();c.ellipse(u,v,3+i%13,.12+i%4*.1,.014*Math.sin(i),0,Math.PI*2);c.fill();
-      }
-    }
     c.clearRect(x,y,w,h);
     c.lineWidth=.7;c.strokeStyle=trim;c.strokeRect(x-.45,y-.45,w+.9,h+.9);
     c.strokeStyle='#142c324d';c.lineWidth=1.4;c.strokeRect(x-1.55,y-1.55,w+3.1,h+3.1);
@@ -246,30 +242,59 @@ window.AQCraft=(()=>{
     }
     return canvas;
   }
-  function trim(ctx,id,showSeal=true){
-    const finish=finishes[id];
-    box(ctx,4,2.4,472,21.6,3,finish.edge);
-    box(ctx,5,3.4,470,19.6,2.6,id==='royal'?['#ffdc52','#fff8bb','#ffda58','#e99d20']:paper);
-    ctx.fillStyle='#ad845a';ctx.fillRect(81,7,1,13);
-    ctx.fillRect(151,8,.65,11);ctx.fillRect(211,7,1,13);
-    ctx.textBaseline='middle';ctx.fillStyle='#432e25';
-    ctx.font='bold 14px "Microsoft YaHei",sans-serif';
-    ctx.fillText('摸鱼小缸',16,14);
-    for(const a of [10,76])gem(ctx,a,13.5,2.1,'#a26934','#704127');
-    if(!showSeal)return;
-    ctx.save();ctx.translate(271,14);ctx.scale(.76,1);
-    for(let i=0;i<2;i++){
-      if(i)ctx.scale(-1,1);
-      stroke(ctx,'M-70 0H-36 Q-30 -4 -25 -1 T-14 -1M-37 3Q-31 0 -26 2 T-17 2','#ac8557',.6);
-      gem(ctx,-70,0,1.5,'#b0804d','#845127');
-    }
-    fishSeal(ctx,0,0,.98,finish.inlay);ctx.restore();
-  }
-  function sound(ctx,x,y,muted){
-    ctx.save();ctx.translate(x,y);ctx.lineCap='round';
-    fill(ctx,'M-6 -2H-3L1 -5V5L-3 2H-6Z','#ffeacc');
-    stroke(ctx,muted?'M3 -2L6 2M6 -2L3 2':'M3 -2Q5 0 3 2M5 -4Q9 0 5 4',muted?'#ffad8b':'#ffeacc',1.2);
+
+  // 只采样按钮下方的一小块水景，缩小再放大产生柔和的玻璃折射。
+  const sample=window.AQSprites.newCanvas(80,12).getContext('2d');
+  function glass(ctx,x,y,w,h,hover=false){
+    const r=h/2, scale=ctx.canvas.width/480;
+    const sw=Math.ceil(w/2),sh=Math.ceil(h/2);
+    sample.clearRect(0,0,sw,sh);
+    sample.drawImage(ctx.canvas,x*scale,y*scale,w*scale,h*scale,0,0,sw,sh);
+    ctx.save();
+    ctx.beginPath();ctx.roundRect(x,y,w,h,r);
+    ctx.shadowColor='rgba(0,34,40,.56)';ctx.shadowBlur=2.6*scale;ctx.shadowOffsetY=1.3*scale;
+    ctx.fillStyle='#0c3439';ctx.fill();
+    ctx.shadowColor='transparent';
+    ctx.save();ctx.clip();
+    ctx.drawImage(sample.canvas,0,0,sw,sh,x,y,w,h);
+    const tint=ctx.createLinearGradient(x+.24*w,y,x+.76*w,y+h);
+    tint.addColorStop(0,'rgba(255,252,235,.78)');
+    tint.addColorStop(.46,'rgba(255,233,184,.34)');
+    tint.addColorStop(1,'rgba(213,163,94,.38)');
+    ctx.fillStyle=tint;ctx.fill();
+    const shine=gradient(ctx,y,h,['#ffffff99','#ffffff08','#ffffff00','#0c4c5138']);
+    ctx.fillStyle=shine;ctx.fill();
+    if(hover){ctx.fillStyle='#fffde835';ctx.fill();}
+    ctx.restore();
+    ctx.lineWidth=.55;ctx.strokeStyle='#ffffffe0';ctx.stroke();
+    box(ctx,x+w*.1,y+.8,w*.8,h*.46,r,['#ffffff9c','#ffffff00']);
     ctx.restore();
   }
-  return {brass,paper,deep,gold,gradient,box,stroke,gem,button,panel,card,fishSeal,frame,trim,sound,coin:coinImage(),food:foodImage()};
+  const icons={};
+  const ready=Promise.all(['shop','book','sound','settings'].map(async key=>{
+    const img=new Image();
+    img.src='hud/'+key+'.png';
+    try {
+      await img.decode();
+      icons[key]=img;
+    } catch {
+      console.warn('无法载入图标',key);
+    }
+  }));
+  function icon(ctx,key,cx,cy,width){
+    const img=icons[key];
+    ctx.save();
+    if(img){
+      const height=width*img.naturalHeight/img.naturalWidth;
+      ctx.imageSmoothingQuality='high';
+      ctx.shadowColor='#3f291b55';ctx.shadowOffsetY=.5*ctx.canvas.width/480;ctx.shadowBlur=1;
+      ctx.drawImage(img,cx-width/2,cy-height/2,width,height);
+    }else if(key!=='book'){
+      ctx.fillStyle='#574333';ctx.font='bold 9px sans-serif';
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText({shop:'商店',settings:'设置',sound:'声音'}[key],cx,cy);
+    }
+    ctx.restore();
+  }
+  return {brass,paper,deep,gold,gradient,box,stroke,gem,button,panel,card,fishSeal,frame,glass,icon,ready,coin:coinImage(),food:foodImage()};
 })();

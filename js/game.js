@@ -49,7 +49,7 @@ const ICONS = SP.ICONS;
 const DECOR_SPR = SP.DECOR;
 const AUDIO = window.AQAudio;
 const { clamp } = SP;
-// 缸体：海水只画在玻璃口（TANK_VIEW）里，其余部分是缸体 / 底柜
+// 各缸共用的游动和造景区域。默认缸的背景延伸至金边。
 const TANK_VIEW = WORLD.TANK_VIEW;
 const TANK_IDS = Object.keys(WORLD.TANKS);
 function tankStyle() {
@@ -63,7 +63,7 @@ function emptyDecor() {
 }
 
 const PET_TEXT = ['好舒服~', '咕噜咕噜', '再摸一下', '开心！', '喜欢你~', '嘿嘿'];
-const HUD_TIPS = { 'hud:shop': '海底鱼店', 'hud:sound': '音效', 'hud:menu': '菜单' };
+const HUD_TIPS = { 'hud:shop': '海底鱼店', 'hud:sound': '音效', 'hud:settings': '设置' };
 
 // ------------------------------------------------------------------
 // 运行时数据
@@ -109,7 +109,7 @@ let huntRollAcc = 0;            // 掠食判定节拍
 const huntStats = { started: 0, eaten: 0, births: 0, breedingStarted: 0, joyStarted: 0, heartSwims: 0 };
 
 let pellets = [];
-const wallet = { x: 96, y: 13.5, flightTime: 0.62 };
+const wallet = { x: 24, get y() { return state.tank === 'classic' ? 21.5 : 13.5; }, flightTime: 0.62 };
 let fxCoins = [];
 let particles = [];
 let floats = [];
@@ -124,6 +124,8 @@ const ui = {
   shopTab: 'fish',
   shopMsg: null,
   menu: null,
+  actionsOpen: false,
+  actionsSince: 0,
   menuRect: null,
   coinPulse: 0,
   hoverFish: null,
@@ -622,15 +624,16 @@ function topmostHotAt(mx, my) {
 function computeHover() {
   // 悬停的小鱼（用于信息卡）
   let hf = null;
-  if (!ui.modal && !ui.menu && mouse.inside && mouse.y > 32) {
+  const overWater = !ui.modal && !ui.menu && mouse.inside && mouse.y > 32 && !topmostHotAt(mouse.x, mouse.y);
+  if (overWater) {
     hf = hitFishAt(mouse.x, mouse.y);
   }
   if (hf !== ui.hoverFish) {
     ui.hoverFish = hf;
     ui.hoverFishAt = t;
   }
-  ui.hoverTurtle = !ui.modal && !ui.menu && mouse.inside && mouse.y > 32 && !hf && hitTurtleAt(mouse.x, mouse.y);
-  ui.hoverChest = !ui.modal && !ui.menu && mouse.inside && mouse.y > 32 && !hf && !ui.hoverTurtle && hitChestAt(mouse.x, mouse.y);
+  ui.hoverTurtle = overWater && !hf && hitTurtleAt(mouse.x, mouse.y);
+  ui.hoverChest = overWater && !hf && !ui.hoverTurtle && hitChestAt(mouse.x, mouse.y);
 }
 
 function fishDrawScale(f) {
@@ -2587,17 +2590,20 @@ function drawFloats() {
 function drawScene() {
   ctx.imageSmoothingEnabled = true;
   ctx.clearRect(0, 0, W, H);
-  // 海水、小鱼、装饰、光效全部裁在玻璃口内；最后再叠上缸体
+  // 主题缸保留原有玻璃口和底柜，默认缸让整幅水景延伸到细金边。
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(TANK_VIEW.x, TANK_VIEW.y, TANK_VIEW.w, TANK_VIEW.h);
-  ctx.clip();
+  const wide = state.tank === 'classic';
+  if (!wide) {
+    ctx.beginPath();
+    ctx.rect(TANK_VIEW.x, TANK_VIEW.y, TANK_VIEW.w, TANK_VIEW.h);
+    ctx.clip();
+  }
   resetLabels();
   depthView.backdrop(t,light,state,!!editing,lowPower);
   if (visit) {
     drawVisitWater();
     ctx.save();
-    ctx.clip(WORLD.openWater,'evenodd');
+    ctx.clip(WORLD.openWater(wide),'evenodd');
     drawOcean(false);
     ctx.restore();
   }
@@ -2639,7 +2645,7 @@ function drawScene() {
   shrimp.draw(ctx, WORLD.shrimpFloor, t, WORLD.drawShrimp, CREATURE_SCALE);
   drawFeeder();
   if (state.aerator) {
-    const pumpX=state.tank==='royal'?44:16;
+    const pumpX=wide?201:state.tank==='royal'?44:16;
     ctx.drawImage(SP.EXTRA.aerator,pumpX,28,21,14);
     ctx.save();ctx.globalAlpha=.77+.22*Math.sin(t*2);
     craft.box(ctx,pumpX+15,31,2.7,2.7,1.3,'#8dffcd');ctx.restore();
@@ -2675,49 +2681,92 @@ function drawHudButton(id, x, y, w, h, renderer) {
   addHot(id, x, y, w, h);
 }
 
+function glassButton(id,x,y,w=24) {
+  craft.glass(ctx,x,y,w,24,ui.hover===id);
+  addHot(id,x,y,w,24);
+}
+
+function drawResources() {
+  const cy=wallet.y, coins=fmtNum(state.coins), food=state.food+'/'+state.foodMax;
+  ctx.font='bold 12px "Microsoft YaHei",sans-serif';
+  ctx.textBaseline='middle';
+  ctx.fillStyle='#574333';
+  // 余额和库存变长时让胶囊、商店和热区一起向右延伸。
+  const divider=40+Math.min(56,Math.max(15,Math.ceil(ctx.measureText(coins).width)));
+  const end=divider+31+Math.min(42,Math.max(29,Math.ceil(ctx.measureText(food).width)));
+  craft.glass(ctx,10,cy-12,end-10,24,false);
+  const d=15+ui.coinPulse*(2+3*Math.cos((1-ui.coinPulse)*12));
+  drawCoin(wallet.x-d/2,cy-d/2,d);
+  ctx.fillText(coins,35,cy+.5,56);
+  ctx.fillStyle='#ae855b70';
+  ctx.fillRect(divider,cy-6,.6,12);
+  ctx.drawImage(craft.food,divider+5,cy-7,16,14);
+  ctx.fillStyle='#574333';
+  ctx.fillText(food,divider+24,cy+.5,42);
+  glassButton('hud:shop',end+3.5,cy-12);
+  // 试稿的透明原图带留白，按按钮宽度的 1.5 倍绘制。
+  craft.icon(ctx,'shop',end+15.5,cy,36);
+  if(visit){
+    const reward=['吐币翻倍',visit.paid?'已领取':'点海豚','已记录',visit.paid?'珍珠入藏':'等待开贝','顺流游动','夜光轨迹',visit.paid?'已领取':'等待赠礼'][visit.id];
+    craft.glass(ctx,230,cy-12,108,24,false);
+    craft.fishSeal(ctx,243,cy,.77,'#246164');
+    txt(reward+' · '+Math.ceil(visit.duration-visit.age)+'秒',291,cy,{size:11,baseline:'middle',align:'center',color:'#46331d',shadow:false});
+  }
+}
+
+function drawBookAlert(x,y) {
+  ctx.save();
+  ctx.fillStyle='#ee3032';
+  ctx.beginPath();ctx.arc(x,y,4.4,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#fff5d7';ctx.lineWidth=.8;ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='bold 8px sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('!',x,y+.5);
+  ctx.restore();
+}
+
+function drawHudActions() {
+  const y=221;
+  if(ui.actionsOpen){
+    const ease=easeOutCubic(clamp((t-ui.actionsSince)/.17,0,1));
+    const offset=8*(1-ease);
+    ctx.save();
+    ctx.globalAlpha=ease;
+    const x=337+offset;
+    glassButton('book:open',x,y,52);
+    craft.icon(ctx,'book',x+14,y+12,16.6);
+    ctx.font='bold 10.5px "Microsoft YaHei",sans-serif';
+    ctx.fillStyle='#574333';ctx.textBaseline='middle';
+    ctx.fillText('图鉴',x+25,y+12.5);
+    if(bookUnread()) drawBookAlert(x+52,y-1.5);
+    glassButton('hud:sound',x+55.5,y);
+    craft.icon(ctx,'sound',x+67.5,y+12,14.7);
+    if(state.muted){
+      ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(x+62,y+18);ctx.lineTo(x+73,y+6);
+      ctx.lineWidth=2.7;ctx.strokeStyle='#fff6df';ctx.stroke();
+      ctx.lineWidth=1.5;ctx.strokeStyle='#bb3528';ctx.stroke();
+    }
+    glassButton('hud:settings',x+82.5,y);
+    craft.icon(ctx,'settings',x+94.5,y+12,14.7);
+    ctx.restore();
+  }
+  glassButton('hud:menu',446.5,y);
+  ctx.fillStyle='#574333';
+  for(const cx of [454,458.5,463]){
+    ctx.beginPath();ctx.arc(cx,y+12,1.2,0,Math.PI*2);ctx.fill();
+  }
+}
+
 function drawHUD() {
   ctx.save();
-  craft.trim(ctx,tankStyle().id,!visit);
-  if(visit){
-    craft.fishSeal(ctx,228,14,.77,'#246164');
-    const reward=['吐币翻倍',visit.paid?'已领取':'点海豚','已记录',visit.paid?'珍珠入藏':'等待开贝','顺流游动','夜光轨迹',visit.paid?'已领取':'等待赠礼'][visit.id];
-    txt(reward+' · '+Math.ceil(visit.duration-visit.age)+'秒',278,8,{size:11,align:'center',color:'#46331d',shadow:false});
-  }
-  const ink={color:'#402c20',shadow:false};
-  const d=14+ui.coinPulse*(2+3*Math.cos((1-ui.coinPulse)*12));
-  drawCoin(wallet.x-d/2,wallet.y-d/2,d);
-  txt(fmtNum(state.coins),107,8,ink);
-  ctx.drawImage(craft.food,156,6,17,14);
-  txt(state.food+'/'+state.foodMax,175,8,ink);
-  for(const [id,a,width] of [['hud:shop',384,42],['hud:sound',429,21],['hud:menu',453,22]]){
-    craft.button(ctx,a,4,width,19,id==='hud:shop',ui.hover===id);
-    addHot(id,a,4,width,21);
-  }
-  drawTab('book:open',332,4,48,'图鉴',false);
-  if (bookUnread()) {
-    ctx.beginPath();
-    ctx.fillStyle = '#ff5d6c';
-    ctx.arc(374, 6, 3.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#fff6ea';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-  }
+  drawResources();
+  drawHudActions();
   drawScoopAll();
-
-  txt('商店',405,8,{...ink,align:'center'});
-  craft.sound(ctx,439,13.5,state.muted);
-  ctx.fillStyle='#ffecc1';
-  for(const a of [459,464,469]){
-    ctx.beginPath();ctx.arc(a,13.5,1.35,0,Math.PI*2);ctx.fill();
-  }
   ctx.restore();
-  // 顶部按钮的悬停说明
-  if (!ui.modal && !ui.menu && HUD_TIPS[ui.hover]) {
-    let label = HUD_TIPS[ui.hover];
-    if (ui.hover === 'hud:sound') label = state.muted ? '开启音效' : '静音';
-    const cx = ui.hover === 'hud:shop' ? 405 : ui.hover === 'hud:sound' ? 439 : 464;
-    drawPill(label, cx, 31);
+  if (!ui.touchUi && !ui.menu && HUD_TIPS[ui.hover]) {
+    const hit=ui.hot.find(h=>h.id===ui.hover);
+    const label=ui.hover==='hud:sound' ? (state.muted?'开启音效':'静音') : HUD_TIPS[ui.hover];
+    if(hit) drawPill(label,hit.x+hit.w/2,hit.y<100 ? hit.y+27 : hit.y-25);
   }
 }
 
@@ -2728,7 +2777,7 @@ function drawScoopAll() {
   const w = Math.ceil(measureText(text, 11)) + 16;
   const h = 16;
   const x = TANK_VIEW.x + 8;
-  const y = TANK_VIEW.y + 6;
+  const y = Math.max(TANK_VIEW.y + 6,wallet.y+16);
   drawSoftBar(x, y, w, h, {
     fill: 'rgba(255, 214, 126, 0.82)',
     stroke: 'rgba(120, 72, 16, 0.4)',
@@ -2769,11 +2818,11 @@ function drawHintAndToasts() {
   // 新玩家引导提示（第一次投喂/摸鱼后消失；本次会话超过 22 秒也会收起）
   const hudTipShowing = !ui.modal && !ui.menu && HUD_TIPS[ui.hover];
   const toastOn = toasts.length > 0 || toastLeaving;
-  if (!visit && !state.tutorialDone && sessionT < 22 && !toastOn && !hudTipShowing) {
+  if (!visit && !ui.actionsOpen && !state.tutorialDone && sessionT < 22 && !toastOn && !hudTipShowing) {
     const text = '单击投喂 · 双击召唤 · 摸头增进感情';
     const w = Math.ceil(measureText(text)) + 40;
     const x = Math.round((W - w) / 2);
-    const y = 32;
+    const y = 39;
     const a = 0.88 + 0.08 * Math.sin(t * 3);
     ctx.save();
     ctx.globalAlpha = a;
@@ -2785,7 +2834,7 @@ function drawHintAndToasts() {
     ctx.restore();
   }
 
-  if (toastOn) drawActiveToast(visit?53:32);
+  if (toastOn) drawActiveToast(visit?53:39);
 }
 
 function toastPill(text, cx, y, opt = {}) { return drawPill(text, cx, y, opt); }
@@ -3008,7 +3057,7 @@ const HELP_SHARED = [
   '断粮六小时会虚弱。同一对鱼只能配对一次，可换伴。',
   '鱼苗一分钟长大。品质越高越值钱，约 1% 是美人鱼。',
   '海洋奇遇：巨鲸、海豚、水母、珍珠、海流、蓝眼泪和寄居蟹。',
-  '图鉴收藏奇遇、斗鱼色系、家谱和陪伴，新解锁会亮小红点。',
+  '图鉴收藏奇遇、斗鱼色系、家谱和陪伴，新解锁会亮感叹号。',
   '掠食鱼会追小鱼，点它就能吓停。河豚、水母、美人鱼不会被吞。',
 ];
 const HELP_ITEMS = [
@@ -3088,7 +3137,7 @@ function drawHelp() {
   const tips = [
     ...wrapText('海草能让小鱼藏身，清洁虾会吃残饵。菜单里可以自由造景。', maxW, 12),
     ...wrapText(
-      isDesktop ? '拖顶栏移动可贴边吸附（按 Alt 自由放）；拖边角缩放。' : '设置与存档可导入导出。切到后台会暂停养鱼。',
+      isDesktop ? '拖顶部空白处移动（按 Alt 自由放），拖边角缩放。' : '设置与存档可导入导出。切到后台会暂停养鱼。',
       maxW, 12
     ),
   ];
@@ -3140,6 +3189,7 @@ function drawPreferences() {
     addHot('pref:'+id,x,y,w,23);
   }
   label('设置与存档',52,42,'#ffe6a6');
+  if(!pendingImport) button('more','更多功能',139,36,81);
   button('close','关闭',374,36,54);
   if(!pendingImport) button('quality','品质特效 · '+['关','轻柔','标准'][state.qualityFx??2],231,36,130);
   if (pendingImport) {
@@ -3180,10 +3230,15 @@ function drawPreferences() {
     button('cycle',(selectedBackup+1)+'/'+backupList.length+' '+(current.event || '')+' '+(current.event?stamp.slice(0,-3):stamp)+' ›',132,183,186);
     button('restore','恢复这份',324,183,104);
   } else label('普通与重要事件备份各保留三份',132,189);
-  label(storageNotice || (isDesktop?'拖顶栏移动可贴边吸附（按 Alt 自由放），拖边角可缩放。':'游戏隐藏时暂停计时，点击备份时间可轮换。'),52,223,'#94d9c2');
+  label(storageNotice || (isDesktop?'拖顶部空白处移动（按 Alt 自由放），拖边角缩放。':'游戏隐藏时暂停计时，点击备份时间可轮换。'),52,223,'#94d9c2');
 }
 async function preferenceAction(id) {
   if (id==='close') return closeModal();
+  if (id==='more' && !pendingImport) {
+    ui.modal=null;
+    openMenu(W-160,27,true);
+    return;
+  }
   if(id==='quality'){state.qualityFx=((state.qualityFx??2)+1)%3;saveNow();return;}
   if (id==='power') { lowPower=!lowPower; saveNow(); }
   if (id==='cycle' && backupList.length) selectedBackup=(selectedBackup+1)%backupList.length;
@@ -3267,6 +3322,7 @@ function menuLayout() {
 }
 
 function openMenu(anchorX, anchorY, header) {
+  ui.actionsOpen = false;
   ui.menu = { x: anchorX, y: anchorY, header: header !== false };
   ui.menuRect = null;
   ui.hover = null;
@@ -3313,6 +3369,7 @@ function drawMenu() {
 // UI 总入口
 // ------------------------------------------------------------------
 function drawUI() {
+  if(ui.modal || ui.menu || editing) ui.actionsOpen=false;
   if(isDesktop)document.body.classList.toggle('panel-open',!!ui.modal || !!editing);
   const prevHot = ui.hot;
   ui.hot = [];
@@ -3536,12 +3593,16 @@ function performAction(id) {
     case 'hud:shop': openShop(ui.shopTab || 'fish'); break;
     case 'hud:sound': toggleSound(); AUDIO.sfx('click'); break;
     case 'hud:menu':
-      if (ui.menu) { ui.menu = null; AUDIO.sfx('close'); }
-      else openMenu(W - 160, 27, true);
+      ui.menu=null;
+      ui.tappedFish=null;
+      ui.actionsOpen=!ui.actionsOpen;
+      ui.actionsSince=t;
+      AUDIO.sfx(ui.actionsOpen?'click':'close');
       break;
     case 'menu:sound': toggleSound(); break;
     case 'menu:scene':
       WORLD.nextScene(); ui.menu=null; AUDIO.sfx('click'); break;
+    case 'hud:settings':
     case 'menu:prefs':
       ui.menu = null; ui.modal = 'prefs'; selectedBackup=0; refreshBackups(); break;
     case 'menu:layout':
@@ -3679,7 +3740,19 @@ function onPointerDown(e) {
 
   // 普通状态：先看 HUD 按钮
   const hit = topmostHotAt(p.x, p.y);
-  if (hit) { performAction(hit.id); return; }
+  if (hit) {
+    ui.tappedFish=null;
+    performAction(hit.id);
+    return;
+  }
+  if (ui.actionsOpen) {
+    ui.actionsOpen=false;
+    AUDIO.sfx('close');
+    return;
+  }
+  // 资源胶囊盖住了一小段水面，点击数字不应消耗鱼食。
+  const shop=ui.hot.find(h=>h.id==='hud:shop');
+  if (shop && p.x<shop.x && p.y>=shop.y && p.y<shop.y+shop.h) return;
   // 点在缸体（顶梁 / 立柱 / 底柜）上：不投喂；之后「换缸」交互也从这里接管
   if (
     p.x < TANK_VIEW.x || p.x >= TANK_VIEW.x + TANK_VIEW.w ||
@@ -3787,6 +3860,7 @@ function bindDragBar() {
     e.stopPropagation();
     lastInput = performance.now();
     if (ui.menu) ui.menu = null;
+    ui.actionsOpen=false;
     if (activeDrag) finishDrag(false);
     if (e.pointerId != null && el.setPointerCapture) {
       try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
@@ -3940,6 +4014,7 @@ function bindEvents() {
     if (previewKey) { previewKey=null; return; }
     if (pendingPredator) { pendingPredator=null; return; }
     if (ui.menu) { ui.menu = null; AUDIO.sfx('close'); }
+    else if (ui.actionsOpen) { ui.actionsOpen=false; AUDIO.sfx('close'); }
     else if (ui.modal === 'shop' && ui.sellConfirm) performAction('sell-no');
     else if (ui.modal) closeModal();
   });
@@ -3979,6 +4054,7 @@ function resetRuntime() {
   chest.active = false; chest.timer = CHEST_FIRST_DELAY; chest.x = -40; chest.y = chest.baseY = 100; chest.dir = 1; chestWasNight = false;
   labelQueue.length = 0;
   ui.coinPulse = 0;
+  ui.actionsOpen = false;
   saveDirty = false; saveTimer = 0; hungerSaveAcc = 0;
   breedings = []; heartSwims = []; huntRollAcc = 0;
   lastMouseInTank.ok = false;
@@ -4111,7 +4187,7 @@ function testHover(id) {
 }
 
 async function boot() {
-  await Promise.all([SP.ready, WORLD.ready, SP.FISH.betta.ready, SP.decorReady]);
+  await Promise.all([SP.ready, WORLD.ready, SP.FISH.betta.ready, SP.decorReady, craft.ready]);
   api = window.aquarium || null;
   isDesktop = Boolean(api && api.isDesktop);
   if (isDesktop) document.body.classList.add('desktop');
