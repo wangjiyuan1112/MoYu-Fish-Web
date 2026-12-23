@@ -9,7 +9,7 @@
   const images={}, textures=new Map();
   fish.ready=Promise.all(Object.entries(files).map(([strain,file])=>{
     const image=images[strain]=new Image();
-    image.src='betta/'+file+'.png';
+    image.src='betta/'+file+'.webp';
     return image.decode();
   }));
 

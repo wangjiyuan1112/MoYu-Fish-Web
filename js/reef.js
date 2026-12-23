@@ -201,9 +201,8 @@
         '1566 704 1432 728 1396 774 1363 765 1296 811 1527 822 1519 844 1795 876Z'
     }
   ];
-  const ready=Promise.all([sprites.ready,...scenes.map(s=>{
+  for (const s of scenes) {
     s.picture=new Image();
-    s.picture.src=s.file;
     s.clip=new Path2D(s.sand);
     s.rocks=new Path2D();
     s.rocks.addPath(new Path2D(s.rocksPath),new DOMMatrix([w/s.width,0,0,h/876,x,y]));
@@ -214,16 +213,27 @@
     s.wideRocks.addPath(s.rocks,cover);
     s.wideWater=new Path2D();
     s.wideWater.addPath(s.openWater,cover);
-    return s.picture.decode();
-  })]);
+  }
+  function loadScene(s){
+    if(!s.picture.getAttribute('src')) s.picture.src=s.file;
+    if(!s.loading) s.loading=s.picture.decode().catch(()=>{});
+    return s.loading;
+  }
 
   const key='moyu-reef-scene';
   const url=new URL(location.href);
   let choice=url.searchParams.get('scene');
   try { choice ||= localStorage.getItem(key); } catch {}
   let scene=scenes.find(item=>item.id===choice) || scenes[1];
+  // 首屏只等当前场景底图；另外两处在空闲时再取，切换场景时立即补载。
+  const ready=Promise.all([sprites.ready, loadScene(scene)]).then(()=>{
+    const later=()=>{ for(const item of scenes) loadScene(item); };
+    if(typeof requestIdleCallback==='function') requestIdleCallback(later,{timeout:1500});
+    else setTimeout(later,500);
+  });
   function nextScene(){
     scene=scenes[(scenes.indexOf(scene)+1)%scenes.length];
+    loadScene(scene);
     try { localStorage.setItem(key,scene.id); } catch {}
     const current=new URL(location.href);
     if(current.searchParams.has('scene')){
@@ -509,7 +519,7 @@
       const evening=hour>12 ? light.dusk : 0;
       ctx.save();
       if(wide) fillView(ctx);
-      ctx.drawImage(scene.picture,x,y,w,h);
+      if(scene.picture.naturalWidth) ctx.drawImage(scene.picture,x,y,w,h);
       ctx.fillStyle='rgba(245,127,49,'+evening*.24+')';
       ctx.fillRect(x,y,w,h);
       ctx.fillStyle='rgba(3,19,59,'+night*.59+')';
@@ -566,10 +576,12 @@
     },
     tankLayer(style){return frames[style.id];},
     drawPreview(ctx,id,x,y,w,h){
-      if(id==='classic'){
-        const sw=scene.picture.width*480/(zoom*TANK_VIEW.w);
-        ctx.drawImage(scene.picture,(scene.picture.width-sw)/2,0,sw,scene.picture.height,x,y,w,h);
-      }else ctx.drawImage(scene.picture,x,y,w,h);
+      if(scene.picture.naturalWidth){
+        if(id==='classic'){
+          const sw=scene.picture.width*480/(zoom*TANK_VIEW.w);
+          ctx.drawImage(scene.picture,(scene.picture.width-sw)/2,0,sw,scene.picture.height,x,y,w,h);
+        }else ctx.drawImage(scene.picture,x,y,w,h);
+      }
       ctx.drawImage(frames[id],x,y,w,h);
     }
   };
