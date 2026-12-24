@@ -678,6 +678,20 @@ function updateFish(f, dt) {
     dvx += (Math.max(16,def.speed*.95)-dvx)*flow;
     dvy *= 1-.65*flow;
   }
+  // 只给附近闲游的鱼一点顺流速度，沿用原有转身、惯性和边界处理。
+  if (wake.length && !dancing && !fleeing && f.state==='wander' &&
+      !ui.modal && !ui.menu && !editing && !(f.curiousUntil>t)) {
+    for (let i=wake.length-1;i>=0;i--) {
+      const point=wake[i], age=t-point.at;
+      if (age>=.72) break;
+      const distance=dist2(f.x,f.y,point.x,point.y);
+      if (distance>=90*90) continue;
+      const strength=(1-distance/(90*90))*(1-age/.72);
+      dvx+=(point.dx*48-dvx)*strength;
+      dvy+=(point.dy*32-dvy)*strength;
+      break;
+    }
+  }
   // 反向目标先收速，再进入转身。特殊表演保持原定轨迹。
   const glide=f.species==='betta' && !dancing;
   const braking=glide && !f.bettaTurn && dvx*f.facing<0 && f.vx*f.facing>0;

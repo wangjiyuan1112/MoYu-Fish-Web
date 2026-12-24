@@ -2704,6 +2704,7 @@ function drawScene() {
   WORLD.drawLighting(ctx, light, t);
   drawNightGlow();
   drawOcean(true);
+  drawWake();
   drawKnock();
   drawParticles();
   layoutAndDrawLabels();
@@ -2868,7 +2869,7 @@ function drawHintAndToasts() {
   const hudTipShowing = !ui.modal && !ui.menu && HUD_TIPS[ui.hover];
   const toastOn = toasts.length > 0 || toastLeaving;
   if (!visit && !ui.actionsOpen && !state.tutorialDone && sessionT < 22 && !toastOn && !hudTipShowing) {
-    const text = '点空白投喂 · 点小鱼摸头';
+    const text = '划空水带动小鱼 · 轻点投喂 · 点鱼摸头';
     const w = Math.ceil(measureText(text)) + 40;
     const x = Math.round((W - w) / 2);
     const y = 39;
@@ -3687,9 +3688,55 @@ function toLocal(e) {
   };
 }
 
+// 空水手势只在松手后才可能投喂。短尾迹按距离采样，不随事件频率增长。
+let stroke = null;
+const wake = [];
+function moveWater(e,p) {
+  if (!stroke || stroke.id !== e.pointerId) return;
+  if (!inTankView(p.x,p.y) || ui.modal || ui.menu || editing) {
+    stroke = null;
+    return;
+  }
+  const dx=p.x-stroke.x, dy=p.y-stroke.y;
+  const length=Math.hypot(dx,dy);
+  if (length < (stroke.dragging ? 3 : 9)) return;
+  stroke.dragging=true;
+  stroke.x=p.x;
+  stroke.y=p.y;
+  wake.push({x:p.x,y:p.y,dx:dx/length,dy:dy/length,at:t});
+  if (wake.length>24) wake.shift();
+}
+
+function finishWater(e) {
+  if (!stroke || stroke.id !== e.pointerId) return;
+  if (e.type==='pointerup') {
+    moveWater(e,toLocal(e));
+    if (stroke && !stroke.dragging) glassClick({x:stroke.x,y:stroke.y});
+  }
+  stroke=null;
+}
+
+function drawWake() {
+  while (wake.length && t-wake[0].at>.72) wake.shift();
+  if (!wake.length) return;
+  ctx.save();
+  ctx.strokeStyle='#cdffff';
+  ctx.lineWidth=1.2;
+  for (const point of wake) {
+    const age=(t-point.at)/.72;
+    ctx.globalAlpha=.78*(1-age);
+    ctx.beginPath();
+    ctx.ellipse(point.x+point.dx*age*9,point.y+point.dy*age*9,
+      3+age*7,3+age*13,Math.atan2(point.dy,point.dx),.55,Math.PI*2-.55);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function onPointerMove(e) {
   lastInput = performance.now();
   const p = toLocal(e);
+  moveWater(e,p);
   if (editing) editing.move(p);
   mouse.x = p.x; mouse.y = p.y; mouse.inside = true; pointerAt=t;
 }
@@ -3849,8 +3896,10 @@ function onPointerDown(e) {
   if (hitChestAt(p.x, p.y)) { openChest(); return; }
   if (hitTurtleAt(p.x, p.y)) { petTurtle(); return; }
 
-  // 空白处稍候区分单击投喂和双击敲玻璃。
-  glassClick(p);
+  if (e.isPrimary && e.pointerId != null) {
+    canvas.setPointerCapture(e.pointerId);
+    stroke={id:e.pointerId,x:p.x,y:p.y,dragging:false};
+  }
 }
 
 function onContextMenu(e) {
@@ -4059,6 +4108,8 @@ function bindEvents() {
     ui.touchUi = !isDesktop && ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || window.innerWidth <= 640);
   } catch { ui.touchUi = false; }
   for (const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,()=>editing?.release());
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,finishWater);
+  window.addEventListener('blur',()=>{ stroke=null; });
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('pointerdown', onPointerDown);
@@ -4112,6 +4163,7 @@ function bindEvents() {
 // 启动、主循环
 // ==================================================================
 function resetRuntime() {
+  stroke=null; wake.length=0;
   pendingDrop=null; knock=null; pointerAt=-Infinity; companionId=null;
   visit=null;
   breedScan = 0; pendingPredator = null; editing = null;
