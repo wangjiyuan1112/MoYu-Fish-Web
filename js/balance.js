@@ -22,11 +22,15 @@ const JOY_CD_MIN = 9;            // 单条鱼两次转圈的最小间隔（秒�
 const JOY_CD_MAX = 15;
 const HEART_SWIM_SECONDS = 7;    // 孵化后双亲一起游心形的时长
 const HEART_LAG = 0.03;          // 两条鱼沿心形路径的前后间距（占整圈比例）
-const BREED_COOLDOWN = 150;      // 配对后父母需要休息 2 分 30 秒
+const BREED_COOLDOWN = 20 * 60;  // 配对后父母需要休息 20 分钟
+const BREED_COOLDOWN_MAX = BREED_COOLDOWN; // 读档与入缸时冷却上限，避免 20 分钟休息被截短
 const BREED_MIN_FULLNESS = 40;   // 配对所需的最低饱食度
 const MERMAID_CHANCE = 0.01;     // 同种繁殖产出传说美人鱼的概率
 const BREED_DURATION = 12;       // 同种成鱼自动配对后的孕育时长（有孵化特效）
-const GROW_SECONDS = 60;         // 鱼宝宝从鱼苗长成成鱼需要 1 分钟
+const GROW_SECONDS = 10 * 60;    // 鱼宝宝从鱼苗长成成鱼需要 10 分钟
+const LEGACY_GROW_SECONDS = 60;  // 旧档成长按 1 分钟计，读档时按比例迁到新时长
+const SAVE_VERSION = 3;          // 3：成长改为 10 分钟，繁殖子代半价标记
+const BRED_SALE_RATE = 0.5;      // 更新后出生的繁殖子代（含美人鱼）按原回收价一半出售
 const CREATURE_SCALE = (2 / 3) ** 2; // 仅缩放缸内生物，保留原有觅食和繁殖距离。
 const FISH_SCALE = 0.8;          // 所有鱼的整体体型系数（1 = 原大小）
 const PREDATION_CHANCE = 0.22;   // 大型掠食鱼每次打量小鱼的出手概率

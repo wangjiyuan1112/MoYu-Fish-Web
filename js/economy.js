@@ -48,7 +48,10 @@ function sellPrice(f) {
   if (!def) return 0;
   const q = qualityOf(f);
   // 先以原计价单位取整，确保每个品质和等级的回收价都精确放大。
-  return FISH_PRICE_SCALE * Math.max(1, Math.round(def.price / FISH_PRICE_SCALE * q.mult * (BALANCE.saleBase + BALANCE.saleStep * (Math.max(1, f.level) - 1))));
+  const full = FISH_PRICE_SCALE * Math.max(1, Math.round(def.price / FISH_PRICE_SCALE * q.mult * (BALANCE.saleBase + BALANCE.saleStep * (Math.max(1, f.level) - 1))));
+  // 只对更新后出生的繁殖子代折价；旧收藏和商店鱼保持原价。
+  if (f.bredHalf) return Math.max(1, Math.round(full * BRED_SALE_RATE));
+  return full;
 }
 
 

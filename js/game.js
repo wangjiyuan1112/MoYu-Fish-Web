@@ -66,7 +66,7 @@ let scoopTargets = [];
 let pendingPredator = null;
 let lastAutoFeed = new Set();
 const storage = window.AQStorage(SAVE_KEY, (d) => {
-  if (!d || ![1, 2].includes(d.v ?? 1) || !Array.isArray(d.fish) || d.fish.length > FISH_CAP ||
+  if (!d || ![1, 2, 3].includes(d.v ?? 1) || !Array.isArray(d.fish) || d.fish.length > FISH_CAP ||
     !Number.isFinite(d.coins) || !Number.isFinite(d.food)) return false;
   return (d.reserve === undefined || (Array.isArray(d.reserve) && d.reserve.length <= RESERVE_CAP &&
     d.reserve.every(f => f && !f.dead && Object.hasOwn(SPECIES,f.species)))) && d.fish.every(f => f && Object.hasOwn(SPECIES, f.species));
@@ -271,8 +271,9 @@ function addFishTo(s, species, opt = {}) {
     driftSpeed: 0,
     driftDir: 1,
     warnedLast: false,
-    breedCooldown: clamp(Number(opt.breedCooldown) || 0, 0, 600),
+    breedCooldown: clamp(Number(opt.breedCooldown) || 0, 0, BREED_COOLDOWN_MAX),
     grow: clamp(opt.grow != null ? (Number(opt.grow) || 0) : GROW_SECONDS, 0, GROW_SECONDS),
+    bredHalf: opt.bredHalf === true,
     huntCd: def.predator ? rnd(14, 26) : 0,
     huntTarget: null,
     huntTimer: 0,
@@ -415,8 +416,9 @@ function loadState() {
           sinceFed: savedSince, meals: rawF.meals, overfedDeath: rawF.overfedDeath,
           dead: Boolean(rawF.dead),
           quality: rawF.quality,
-          grow: rawF.grow != null ? clamp(Number(rawF.grow) || 0, 0, GROW_SECONDS) : GROW_SECONDS,
-          breedCooldown: sanitizeInt(rawF.breedCooldown, 0, 600, 0),
+          grow: migrateGrow(rawF.grow, d.v),
+          breedCooldown: sanitizeInt(rawF.breedCooldown, 0, BREED_COOLDOWN_MAX, 0),
+          bredHalf: rawF.bredHalf === true,
           coinTimer: clamp(Number(rawF.coinTimer) || rnd(10, 22), 1.5, 80),
           petCooldown: clamp(Number(rawF.petCooldown) || 0, 0, 60),
         });
@@ -442,7 +444,7 @@ function loadState() {
 function snapshot() {
   return {
       koiBag:state.koiBag, lastKoi:state.lastKoi, ocean:state.ocean, family:state.family, strains:state.strains, seen:state.seen,
-      v: 2, lowPower, qualityFx:state.qualityFx??2, layouts: state.layouts, layoutIndex: state.layoutIndex,
+      v: SAVE_VERSION, lowPower, qualityFx:state.qualityFx??2, layouts: state.layouts, layoutIndex: state.layoutIndex,
       chestWait: chest.active ? CHEST_FIRST_DELAY : chest.timer,
       pairs: savedPairs(state),
       nests: breedings.filter(b => state.fish.includes(b.a) && state.fish.includes(b.b) && !b.a.dead && !b.b.dead)
@@ -477,6 +479,7 @@ function savedFish(f) {
         meals: f.meals.slice(), overfedDeath: f.overfedDeath,
         sinceFed: Math.round(f.sinceFed * 10) / 10, dead: Boolean(f.dead),
         grow: Math.round(f.grow * 10) / 10,
+        bredHalf: Boolean(f.bredHalf),
         breedCooldown: Math.round(f.breedCooldown * 10) / 10,
         coinTimer: Math.round(f.coinTimer * 10) / 10, petCooldown: Math.round(f.petCooldown * 10) / 10,
   };
@@ -2920,8 +2923,9 @@ function pairHint(f){
   const others=state.fish.filter(o=>o!==f && o.species===key && !o.dead && isGrown(o));
   if(!others.length)return '等待同种成鱼';
   if(others.every(o=>f.mates.has(o)))return '已配过 · 需换伴';
+  if(others.every(o=>f.mates.has(o) || kinBlocked(f,o)))return '近亲不能配对';
   const ready=breedReadyFish(key);
-  return ready.includes(f)&&ready.some(o=>o!==f&&!f.mates.has(o))?'可配对':'等待双方就绪';
+  return ready.includes(f)&&ready.some(o=>canBreedPair(f,o))?'可配对':'等待双方就绪';
 }
 function nextCoinHint(f){
   return f.fullness<45?'暂停吐币':'吐币 '+Math.max(1,Math.ceil(f.coinTimer))+'s';
@@ -3100,8 +3104,8 @@ const HELP_SHARED = [
   '亲密度五档：陌生、熟悉、亲近、喜爱、挚友。',
   '安全饱腹时手喂也加亲密度，过饱后再喂就不加。',
   '过饱会鼓肚减速，连吃四粒会撑死，可点捞或一键捞走。',
-  '断粮六小时会虚弱。同一对鱼只能配对一次，可换伴。',
-  '鱼苗一分钟长大。品质越高越值钱，约 1% 是美人鱼。',
+  '断粮六小时会虚弱。同一对鱼只能配对一次，亲子和同父或同母的鱼不能配对。',
+  '鱼苗十分钟长大。亲鱼休息二十分钟。繁殖宝宝按半价出售。品质越高越值钱，约 1% 是美人鱼。',
   '海洋奇遇：巨鲸、海豚、水母、珍珠、海流、蓝眼泪和寄居蟹。',
   '图鉴收藏奇遇、斗鱼色系、家谱和陪伴，新解锁会亮感叹号。',
   '掠食鱼会追小鱼，点它就能吓停。河豚、水母、美人鱼不会被吞。',

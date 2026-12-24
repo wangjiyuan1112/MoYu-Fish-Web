@@ -1,6 +1,6 @@
 'use strict';
 // ------------------------------------------------------------------
-// 生长：鱼宝宝 1 分钟从鱼苗长成成鱼
+// 生长：鱼宝宝 10 分钟从鱼苗长成成鱼
 // ------------------------------------------------------------------
 function growthPercent(f) {
   return clamp((f.grow != null ? f.grow : GROW_SECONDS) / GROW_SECONDS, 0, 1);
@@ -17,15 +17,43 @@ function isGrown(f) {
 function growthStage(f) {
   const g = f.grow != null ? f.grow : GROW_SECONDS;
   if (g >= GROW_SECONDS) return '成鱼';
-  if (g < 20) return '鱼苗';
-  if (g < 42) return '幼鱼';
+  if (g < GROW_SECONDS / 3) return '鱼苗';
+  if (g < GROW_SECONDS * 0.7) return '幼鱼';
   return '少年鱼';
+}
+
+function parentIdsOf(f) {
+  if (Array.isArray(f?.parents) && f.parents.length) return f.parents;
+  const rec = typeof state !== 'undefined' && state?.family?.find((o) => o.uid === f?.uid);
+  return rec && Array.isArray(rec.parents) ? rec.parents : [];
+}
+
+/** 亲子，或同父 / 同母的鱼，不能配对。商店鱼没有父母记录，彼此仍可配对。 */
+function kinBlocked(a, b) {
+  if (!a || !b || a === b) return true;
+  const ap = parentIdsOf(a), bp = parentIdsOf(b);
+  if (ap.includes(b.uid) || bp.includes(a.uid)) return true;
+  return ap.some((id) => bp.includes(id));
+}
+
+function canBreedPair(a, b) {
+  return Boolean(a && b && a !== b && a.species === b.species && !a.mates.has(b) && !kinBlocked(a, b));
+}
+
+/** 旧档成长按 1 分钟计：已成年保持成年，鱼苗按比例迁到 10 分钟。 */
+function migrateGrow(rawGrow, saveVersion) {
+  if (rawGrow == null) return GROW_SECONDS;
+  const g = Number(rawGrow) || 0;
+  if (Number(saveVersion) >= SAVE_VERSION) return clamp(g, 0, GROW_SECONDS);
+  if (g >= LEGACY_GROW_SECONDS - 0.001) return GROW_SECONDS;
+  return clamp(g / LEGACY_GROW_SECONDS * GROW_SECONDS, 0, GROW_SECONDS);
 }
 
 // ------------------------------------------------------------------
 // 繁殖：不在商店里，缸里同种两条成鱼会自动看对眼
-//   追求/孕育（12 秒，有爱心光环与进度）→ 孵化宝宝（鱼苗，1 分钟长大）
+//   追求/孕育（12 秒，有爱心光环与进度）→ 孵化宝宝（鱼苗，10 分钟长大）
 //   每次配对有 1% 概率孵出传说品质美人鱼
+//   同一对只能配一次；亲子、同父或同母不能配对
 // ------------------------------------------------------------------
 function breedingFor(species) {
   return breedings.find((b) => b.species === species) || null;
@@ -86,13 +114,13 @@ function startBreeding(species, opt = {}) {
     let bestD = Infinity;
     for (let i = 0; i < ready.length; i++) {
       for (let j = i + 1; j < ready.length; j++) {
-        if (ready[i].mates.has(ready[j])) continue;
+        if (!canBreedPair(ready[i], ready[j])) continue;
         const d = dist2(ready[i].x, ready[i].y, ready[j].x, ready[j].y);
         if (d < bestD) { bestD = d; a = ready[i]; b = ready[j]; }
       }
     }
   }
-  if (!a || !b || a===b || a.mates.has(b)) return null;
+  if (!canBreedPair(a, b)) return null;
   markPair(a,b);
   a.breedCooldown = BREED_COOLDOWN;
   b.breedCooldown = BREED_COOLDOWN;
@@ -149,7 +177,7 @@ function finishBreeding(ev) {
   const my = clamp(ev.y + rnd(-4, 4), 82, 178);
   const child = addFishTo(state, childSpecies, {
     genes: window.AQHabitat.inherit(a.genes, bp.genes, childSpecies), parents: [a.uid, bp.uid],
-    x: mx, y: my, quality, grow: 0,
+    x: mx, y: my, quality, grow: 0, bredHalf: true,
     coinTimer: rnd(12, 20), petCooldown: rnd(6, 12), breedCooldown: 0,
   });
   if (!child) return null;
@@ -167,13 +195,13 @@ function finishBreeding(ev) {
     for (let i = 0; i < 26; i++) spawnSparkles(mx + rnd(-28, 28), my + rnd(-22, 18), 1, 6, { size: pick([7, 9, 11]) });
     addFloat(mx, my - 30, '传说诞生！', '#ffe36a', 14);
     addFloat(child.x, child.y - 44, '美人鱼宝宝', '#ffd0e0');
-    addToast(`传说降临！${a.nickname} 和 ${bp.nickname} 孵出了美人鱼宝宝「${child.nickname}」！1 分钟后长大`, 4.2);
+    addToast(`传说降临！${a.nickname} 和 ${bp.nickname} 孵出了美人鱼宝宝「${child.nickname}」！10 分钟后长大`, 4.2);
     AUDIO.sfx('legend');
   } else {
     spawnSparkles(mx, my - 4, 12, 22, { size: 9 });
     const qn = QUALITIES[child.quality].name + (species==='betta' ? '·'+child.genes.strain : '');
     addFloat(child.x, child.y - 24, `宝宝诞生! ${qn}`, QUALITIES[child.quality].color);
-    addToast(`${a.nickname} 和 ${bp.nickname} 的宝宝「${child.nickname}」（${qn}·${def.name}）孵化了，1 分钟后长大～`, 3.2);
+    addToast(`${a.nickname} 和 ${bp.nickname} 的宝宝「${child.nickname}」（${qn}·${def.name}）孵化了，10 分钟后长大～`, 3.2);
     if (child.quality === 'epic' || child.quality === 'legendary') AUDIO.sfx('levelup');
     else AUDIO.sfx('breed');
   }

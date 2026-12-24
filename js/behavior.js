@@ -348,7 +348,7 @@ function updateFish(f, dt) {
   f.boost = Math.max(0, f.boost - dt);
   f.joyCd = Math.max(0, (f.joyCd || 0) - dt);
 
-  // 生长：鱼苗 → 幼鱼 → 少年鱼 → 成鱼（共 1 分钟）
+  // 生长：鱼苗 → 幼鱼 → 少年鱼 → 成鱼（共 10 分钟）
   if (!isGrown(f)) {
     f.grow = Math.min(GROW_SECONDS, f.grow + dt);
     if (isGrown(f)) onFishGrown(f);
