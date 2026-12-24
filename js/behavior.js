@@ -367,6 +367,10 @@ function updateFish(f, dt) {
   digestMeals(f,dt);
   const mobility = 1 - .5*f.belly;
   const weak = f.sinceFed >= FEED_SECONDS;
+  if (isGrown(f) && f.sinceFed >= COIN_WARNING_SECONDS && f.sinceFed - dt < COIN_WARNING_SECONDS) {
+    const warning = '约 5 分钟后有鱼暂停吐币，记得喂食';
+    if (!toasts.some(o=>o.text===warning)) addToast(warning, 4);
+  }
   if (!f.warnedLast && f.sinceFed >= HUNGER_LAST_CALL) {
     f.warnedLast = true;
     addToast(`${f.nickname} 饿得发晕啦！约 ${fmtHuman(FEED_SECONDS - f.sinceFed)}内再不喂就会虚弱…`, 2.8);
@@ -678,20 +682,6 @@ function updateFish(f, dt) {
     dvx += (Math.max(16,def.speed*.95)-dvx)*flow;
     dvy *= 1-.65*flow;
   }
-  // 只给附近闲游的鱼一点顺流速度，沿用原有转身、惯性和边界处理。
-  if (wake.length && !dancing && !fleeing && f.state==='wander' &&
-      !ui.modal && !ui.menu && !editing && !(f.curiousUntil>t)) {
-    for (let i=wake.length-1;i>=0;i--) {
-      const point=wake[i], age=t-point.at;
-      if (age>=.72) break;
-      const distance=dist2(f.x,f.y,point.x,point.y);
-      if (distance>=90*90) continue;
-      const strength=(1-distance/(90*90))*(1-age/.72);
-      dvx+=(point.dx*48-dvx)*strength;
-      dvy+=(point.dy*32-dvy)*strength;
-      break;
-    }
-  }
   // 反向目标先收速，再进入转身。特殊表演保持原定轨迹。
   const glide=f.species==='betta' && !dancing;
   const braking=glide && !f.bettaTurn && dvx*f.facing<0 && f.vx*f.facing>0;
@@ -730,7 +720,7 @@ function updateFish(f, dt) {
   }
 
   // 吃饱并成鱼后定时吐金币
-  if (isGrown(f) && f.fullness >= 45) {
+  if (isGrown(f) && f.sinceFed < COIN_STOP_SECONDS) {
     f.coinTimer -= dt;
     if (f.coinTimer <= 0) {
       f.coinTimer = coinInterval(f) * rnd(0.9, 1.12);

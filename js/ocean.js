@@ -15,6 +15,21 @@ function oceanLog(raw={}) {
     last:sanitizeInt(raw?.last,-1,6,-1), wait:clamp(Number(raw?.wait)||rnd(90,180),1,480) };
 }
 let visit=null;
+// 只保存事件事实，光迹等临时绘制缓存由场景重建。续播不调用 beginVisit，避免重复入账。
+function savedVisit() {
+  if (!visit) return null;
+  const {id,age,paid,greetedAt} = visit;
+  return {id,age,paid,greetedAt};
+}
+function resumeVisit(saved) {
+  visit = null;
+  if (!saved || !Number.isInteger(saved.id) || !encounters[saved.id] || saved.id !== state.ocean.last) return;
+  const {id,age} = saved, duration = encounters[id][2];
+  if (!Number.isFinite(age) || age < 0 || age >= duration) return;
+  visit = {id,age,duration,paid:saved.paid === true};
+  if (id === 5) visit.trails = new Map();
+  if (id === 1 && visit.paid) visit.greetedAt = clamp(Number(saved.greetedAt)||0,0,age);
+}
 function beginVisit(id) {
   const log=state.ocean;
   visit={id,age:0,duration:encounters[id][2],paid:false};
@@ -28,6 +43,7 @@ function beginVisit(id) {
     if(refill) addFloat(185,55,'鱼食 +'+refill,'#ffecab');
   }
   markDirty();
+  saveNow();
 }
 function tickOcean(dt) {
   if(!visit) {
@@ -52,12 +68,12 @@ function tickOcean(dt) {
   if(!v.paid && v.age>=v.duration*.45) {
     if(v.id===3) {
       state.ocean.pearls++; v.paid=true;
-      addFloat(246,173,'珍珠 +1','#fff8cd'); markDirty();
+      addFloat(246,173,'珍珠 +1','#fff8cd'); markDirty(); saveNow();
     } else if(v.id===6) {
-      spawnCoin(214,206,Math.floor(rnd(3,11))); v.paid=true;
+      spawnCoin(214,206,Math.floor(rnd(3,11))); v.paid=true; saveNow();
     }
   }
-  if(v.age>=v.duration) visit=null;
+  if(v.age>=v.duration) { visit=null; markDirty(); }
 }
 function tideStrength() {
   return visit?.id===4 ? Math.sin(Math.PI*visit.age/visit.duration) : 0;

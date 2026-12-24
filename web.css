@@ -413,3 +413,149 @@ body .ghost-btn {
     display: none;
   }
 }
+
+#tab-conflict {
+  width: min(90vw,380px);
+  color: #e2f6f0;
+  background: linear-gradient(140deg,#123d42,#09252f);
+  border: 1px solid #d6b67b;
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: 0 12px 44px #010f1b77;
+}
+#tab-conflict::backdrop { background: #021521b5; }
+#tab-conflict h2 { margin: 0; color: #ffda89; font-size: 21px; }
+#tab-conflict p { line-height: 1.7; }
+#tab-conflict button {
+  width: 100%; min-height: 46px; font: inherit; font-weight: bold;
+  border: none; border-radius: 12px; color: #41290e;
+  background: linear-gradient(#ffe3a3,#f5be65); cursor: pointer;
+}
+#tab-conflict button:disabled { opacity: .6; }
+
+/* 手机竖屏的商店覆盖整个舞台，工具条和反馈始终可达。 */
+body:has(#mobile-shop[open]) { overflow: hidden; }
+#mobile-shop {
+  width: min(96vw, 490px);
+  height: min(94vh, 840px);
+  height: min(94dvh, 840px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  color: #fef1cf;
+  background: linear-gradient(160deg,#15474a 0%,#0a2d35 45%,#071f2c 100%);
+  border: 1px solid #d1ac6c;
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 3px #08272c, 0 18px 55px #00151f99;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+#mobile-shop[open] { display: flex; flex-direction: column; }
+#mobile-shop::backdrop { background: #031d25bc; }
+#mobile-shop [hidden] { display: none !important; }
+#mobile-shop header, #mobile-shop nav, #mobile-shop .shop-tools {
+  flex: none;
+  display: flex;
+  gap: 5px;
+  padding: 6px 10px 0;
+  align-items: center;
+}
+#mobile-shop header {
+  padding: 5px 9px 5px 14px;
+  margin: 5px 5px 2px;
+  border-radius: 15px 15px 5px 5px;
+  background: radial-gradient(ellipse at top,#fff0c7,#e8bc79);
+  color: #4f2e1a;
+}
+#mobile-shop h2 { font-size: 19px; flex: auto; margin: 0; }
+#mobile-shop button {
+  min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  padding: 5px 2px;
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.35;
+  font-family: inherit;
+  font-size: 14px;
+  border: 1px solid #487674;
+  color: #f8efd8;
+  border-radius: 11px;
+  background: linear-gradient(#215454,#11383f);
+  box-shadow: inset 0 1px #ffffff0f, 0 2px #02151e55;
+  touch-action: manipulation;
+}
+#mobile-shop button:active { filter: brightness(1.3); }
+#mobile-shop button:focus-visible { outline: 2px solid #ffd57e; outline-offset: -3px; }
+#mobile-shop button.chosen {
+  background: linear-gradient(#ffe9ad,#f3bc61);
+  color: #45290f;
+  border-color: #ffe2a0;
+  font-weight: bold;
+}
+#mobile-shop header button { flex: 0 0 44px; font-size: 24px; margin-left: 6px; }
+#mobile-shop .shop-balance { font-size: 14px; font-weight: bold; }
+#mobile-shop nav [data-action="tab:sell"] { flex: 1.4; }
+#mobile-shop .shop-tools button { background: #092e34; color: #a8ded6; border-color: #295b5c; }
+#mobile-shop .shop-tools .chosen { color: #ffde91; border-color: #c2a56e; }
+#mobile-shop .shop-list {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  padding: 10px;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #427070 transparent;
+}
+#mobile-shop button.goods {
+  min-height: 144px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 10px 4px;
+  gap: 4px;
+  color: #bfe2dd;
+  background: radial-gradient(ellipse at 52% 32%,#255d60 0%,#123e43 53%,#0b3038 100%);
+  line-height: 1.35;
+  font-size: 13px;
+}
+#mobile-shop canvas { display: block; width: min(100%,122px); height: auto; pointer-events: none; }
+#mobile-shop strong { font-size: 16px; color: #fff1d0; }
+#mobile-shop .price { color: #ffdc8c; font-size: 15px; }
+#mobile-shop .short { color: #ffbba2; }
+#mobile-shop .shop-status {
+  flex: none;
+  margin: 0 10px;
+  min-height: 50px;
+  padding: 10px 3px;
+  line-height: 1.45;
+  font-size: 14px;
+  text-align: center;
+  border-top: 1px solid #376262;
+}
+#mobile-shop .device, #mobile-shop .empty, #mobile-shop .shop-detail { grid-column: 1/-1; text-align: center; }
+#mobile-shop .goods > * { flex: none; }
+#mobile-shop button.device { min-height: 220px; padding: 15px; gap: 8px; font-size: 15px; }
+#mobile-shop .shop-list.prompt { align-content: safe center; }
+#mobile-shop .shop-detail {
+  display: grid;
+  gap: 13px;
+  padding: 12px;
+  line-height: 1.6;
+  color: #c6e6e1;
+}
+#mobile-shop .shop-detail strong { font-size: 21px; }
+#mobile-shop .shop-detail canvas { width: min(80%,222px); margin: auto; }
+#mobile-shop .shop-detail button { min-height: 48px; font-size: 16px; }
+@media (max-width: 360px) {
+  #mobile-shop nav { gap: 3px; }
+  #mobile-shop nav button { font-size: 12px; }
+  #mobile-shop strong { font-size: 14px; }
+  #mobile-shop .shop-balance { font-size: 12px; }
+}

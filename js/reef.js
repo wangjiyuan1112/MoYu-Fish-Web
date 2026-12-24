@@ -232,6 +232,15 @@
     if(typeof requestIdleCallback==='function') requestIdleCallback(later,{timeout:1500});
     else setTimeout(later,500);
   });
+  // 场景独立于主存档保存。切换到另一个窗口时，沿用同一浏览器的选景。
+  if (!url.searchParams.has('scene')) window.addEventListener('storage',e=>{
+    if (e.key!==key) return;
+    const next=scenes.find(item=>item.id===e.newValue);
+    if (next && next!==scene) {
+      scene=next;
+      loadScene(scene);
+    }
+  });
   function nextScene(){
     scene=scenes[(scenes.indexOf(scene)+1)%scenes.length];
     loadScene(scene);

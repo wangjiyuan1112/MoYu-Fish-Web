@@ -4,6 +4,10 @@ const RESERVE_CAP = 12;
 const SPECIES_CAP = 8;
 
 const FOOD_PERIOD = 6.5;
+const COIN_LIMIT = Number.MAX_SAFE_INTEGER;
+const FIRST_CLOWN_PRICE = 180;
+const COIN_STOP_SECONDS = 5 * 3600;
+const COIN_WARNING_SECONDS = COIN_STOP_SECONDS - 300;
 
 const DIGEST_SECONDS = 60;
 const FATAL_FULLNESS = 160;
@@ -53,7 +57,7 @@ const QUALITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
 const FISH_PRICE_SCALE = 20;
 const SPECIES = {
   clown: { id: 'clown', name: '小丑鱼', price: FISH_PRICE_SCALE * 12, coin: 1, interval: 32, speed: 32, yMin: 62, yMax: 186, bobRate: 3.2, bobAmp: 1.2, rate: 7.2, size: 1, desc: '精力旺盛的贪吃鬼，哪儿有吃的就往哪儿冲。', names: ['橙橙', '小橘', '条条', '橘座'] },
-  blue: { id: 'blue', name: '蓝吊', price: FISH_PRICE_SCALE * 20, coin: 1, interval: 34, speed: 29, yMin: 66, yMax: 184, bobRate: 2.6, bobAmp: 1.0, rate: 6.6, size: 1, desc: '记性不太好，但永远记得开饭时间。', names: ['蓝波', '海蓝', '蓝调', '小蓝'] },
+  blue: { id: 'blue', name: '蓝吊', price: FISH_PRICE_SCALE * 20, coin: 1, interval: 28, speed: 29, yMin: 66, yMax: 184, bobRate: 2.6, bobAmp: 1.0, rate: 6.6, size: 1, desc: '记性不太好，但永远记得开饭时间。', names: ['蓝波', '海蓝', '蓝调', '小蓝'] },
   yellow: { id: 'yellow', name: '黄金吊', price: FISH_PRICE_SCALE * 20, coin: 1, interval: 32, speed: 25, yMin: 70, yMax: 180, bobRate: 2.1, bobAmp: 1.0, rate: 5.4, size: 1, desc: '明黄色的小太阳，游起来慢悠悠。', names: ['金条', '小黄', '柠柠', '元宝'] },
   butterfly: { id: 'butterfly', name: '蝴蝶鱼', price: FISH_PRICE_SCALE * 30, coin: 2, interval: 48, speed: 24, yMin: 62, yMax: 176, bobRate: 2.4, bobAmp: 0.9, rate: 5.0, size: 2, desc: '系着黑眼带的优雅舞者，喜欢啄啄珊瑚。', names: ['蝶蝶', '小斑', '舞舞', '白纱'] },
   puffer: { id: 'puffer', name: '河豚', price: FISH_PRICE_SCALE * 40, coin: 2, interval: 44, speed: 19, yMin: 84, yMax: 190, bobRate: 1.9, bobAmp: 1.3, rate: 4.6, size: 2, inedible: true, desc: '一摸就鼓成小球；有毒带刺，掠食者不敢吃它。', names: ['气气', '鼓鼓', '河河', '球球'] },
@@ -68,7 +72,7 @@ const SPECIES = {
   eel: { id: 'eel', name: '电鳗', price: FISH_PRICE_SCALE * 176, coin: 5, interval: 48, speed: 19, yMin: 96, yMax: 188, bobRate: 2.6, bobAmp: 1.8, rate: 3.4, size: 3, predator: true, desc: '会追猎吞掉体型很小的鱼；点它一下可吓停追猎。', names: ['电电', '闪电', '长条', '滋滋'] },
   sunfish: { id: 'sunfish', name: '翻车鱼', price: FISH_PRICE_SCALE * 238, coin: 6, interval: 52, speed: 11, yMin: 112, yMax: 186, bobRate: 1.2, bobAmp: 1.6, rate: 2.4, size: 5, predator: true, desc: '会一口吞下小鱼的巨型呆萌大鱼；点它一下可吓停追猎。', names: ['圆圆', '呆呆', '大饼', '翻翻'] },
   betta: { id: 'betta', name: '斗鱼', price: FISH_PRICE_SCALE * 500, coin: 8, interval: 48, speed: 17, yMin: 71, yMax: 179, bobRate: 1.55, bobAmp: 1.5, rate: 2.65, size: 2, desc: '孔雀蓝的鳞片，绯红的半月长尾。小心和翻车鱼混养。', names: ['流霞', '绯羽', '绫波', '丹青'] },
-  koi: { id:'koi', name:'锦鲤', price:20000, coin:10, interval:48, speed:16, yMin:70, yMax:180, bobRate:1.28, bobAmp:1.35, rate:2.8, size:2, noBreed:true, noQuality:true, desc:'五色随机，会让买它的人充满好运。', names:['鸿运','如意','锦年','丹霞'] },
+  koi: { id:'koi', name:'锦鲤', price:20000, coin:13, interval:48, speed:16, yMin:70, yMax:180, bobRate:1.28, bobAmp:1.35, rate:2.8, size:2, noBreed:true, noQuality:true, desc:'五色随机，会让买它的人充满好运。', names:['鸿运','如意','锦年','丹霞'] },
   mermaid: { id: 'mermaid', name: '美人鱼', price: FISH_PRICE_SCALE * 220, coin: 6, interval: 24, speed: 13, yMin: 76, yMax: 176, bobRate: 1.5, bobAmp: 2.2, rate: 3.4, size: 2, inedible: true, secret: true, desc: '传说品质的海底歌姬，只在同种小鱼自动配对时以 1% 概率诞生。', names: ['汐汐', '珍珠', '月歌', '海莉'] },
 };
 const SPECIES_ORDER = ['clown', 'blue', 'yellow', 'butterfly', 'puffer', 'angel', 'seahorse', 'jelly', 'mandarin', 'parrot', 'lantern', 'ray', 'lionfish', 'eel', 'sunfish', 'betta', 'koi'];

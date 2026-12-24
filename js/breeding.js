@@ -37,7 +37,7 @@ function kinBlocked(a, b) {
 }
 
 function canBreedPair(a, b) {
-  return Boolean(a && b && a !== b && a.species === b.species && !a.mates.has(b) && !kinBlocked(a, b));
+  return Boolean(a && b && a !== b && !a.relief && !b.relief && a.species === b.species && !a.mates.has(b) && !kinBlocked(a, b));
 }
 
 /** 旧档成长按 1 分钟计：已成年保持成年，鱼苗按比例迁到 10 分钟。 */
@@ -86,13 +86,13 @@ function restorePairs(s,pairs) {
   }
   // 旧档从家谱与未完成的孕育补齐。读档续孵不经过新配对筛选。
   for(const child of s.family) restore(child.parents[0],child.parents[1]);
-  for(const nest of s.nests) if(nest) restore(nest.a,nest.b);
+  for(const nest of s.nests || []) if(nest) restore(nest.a,nest.b);
 }
 
 function breedReadyFish(species) {
   if (SPECIES[species]?.noBreed) return [];
   return state.fish.filter(
-    (f) => f.species === species && !f.dead && isGrown(f) && f.breedCooldown <= 0 && f.fullness >= BREED_MIN_FULLNESS
+    (f) => f.species === species && !f.dead && !f.relief && isGrown(f) && f.breedCooldown <= 0 && f.fullness >= BREED_MIN_FULLNESS
       && f.coverTime <= 0 && !['heart', 'joy', 'hunt', 'seek'].includes(f.state)
   );
 }

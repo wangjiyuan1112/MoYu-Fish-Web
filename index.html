@@ -17,12 +17,12 @@
   <link rel="preload" as="image" href="hud/sound.png">
   <link rel="preload" as="image" href="hud/settings.png">
   <link rel="preload" as="image" href="hud/close.png">
-  <link rel="stylesheet" href="web.css?v=037f2373da7f">
+  <link rel="stylesheet" href="web.css?v=7fb92d4b6c16">
   <link rel="stylesheet" href="bond.css?v=be977bb37431">
   <link rel="stylesheet" href="cheat.css?v=c8cde53e0ed9">
   <link rel="stylesheet" href="notice.css?v=e6abd8b6fdf9">
   <script defer src="js/audio.js?v=a7389dc69e0b"></script>
-  <script defer src="js/storage.js?v=4763532e0a40"></script>
+  <script defer src="js/storage.js?v=bdde26da3a79"></script>
   <script defer src="js/habitat.js?v=aede80c1a1c2"></script>
   <script defer src="js/layout.js?v=e8ec3b2c6e62"></script>
   <script defer src="js/fauna.js?v=091bf8251927"></script>
@@ -30,17 +30,19 @@
   <script defer src="js/garden.js?v=009fea103b6e"></script>
   <script defer src="js/craft.js?v=1882f51acb06"></script>
   <script defer src="js/depth.js?v=bf3cd6174b14"></script>
-  <script defer src="js/reef.js?v=e8cad13ec43e"></script>
-  <script defer src="js/balance.js?v=62803f156bf7"></script>
-  <script defer src="js/economy.js?v=a0b37aafcca8"></script>
-  <script defer src="js/breeding.js?v=1ed96d3d58ca"></script>
-  <script defer src="js/behavior.js?v=407ee750831c"></script>
-  <script defer src="js/shop.js?v=0f62564c7b83"></script>
-  <script defer src="js/ocean.js?v=bb6f95247342"></script>
+  <script defer src="js/reef.js?v=5d8cc9992542"></script>
+  <script defer src="js/balance.js?v=528954c364b3"></script>
+  <script defer src="js/economy.js?v=e01564c2d474"></script>
+  <script defer src="js/breeding.js?v=7ac922512c49"></script>
+  <script defer src="js/behavior.js?v=9d581077036f"></script>
+  <script defer src="js/shop.js?v=bd7834b8a9f7"></script>
+  <script defer src="js/ocean.js?v=ee5d86dbca0e"></script>
   <script defer src="js/bond.js?v=57d588217b5b"></script>
-  <script defer src="js/game.js?v=976a2e6453ef"></script>
-  <script defer src="js/cheat.js?v=80ea598ebcff"></script>
-  <script defer src="js/notice.js?v=edfacac61ae3"></script>
+  <script defer src="js/tabs.js?v=5e0d47b7571f"></script>
+  <script defer src="js/game.js?v=bdd3485ddcd1"></script>
+  <script defer src="js/mobile-shop.js?v=53ff769e20b1"></script>
+  <script defer src="js/cheat.js?v=86599cba1f93"></script>
+  <script defer src="js/notice.js?v=5a630103c0b7"></script>
 </head>
 <body>
   <div class="ocean-bg" aria-hidden="true"></div>
@@ -51,7 +53,7 @@
         <img class="brand-icon" src="icon.png" width="44" height="44" alt="">
         <div class="brand-text">
           <h1>摸鱼小缸</h1>
-          <p>在空水处轻划，让小鱼顺流游<span class="sub-tail"> · 海洋奇遇 · 斗鱼收藏 · 家谱</span></p>
+          <p>一缸会自己吐金币的海水<span class="sub-tail"> · 海洋奇遇 · 斗鱼收藏 · 家谱</span></p>
         </div>
       </div>
       <button id="fsBtn" class="ghost-btn" type="button">全屏游玩</button>
@@ -59,13 +61,13 @@
 
     <!-- 游戏画布：逻辑分辨率 480×270，页面按 16:9 自适应缩放 -->
     <section class="stage" id="stage" aria-label="摸鱼小缸">
-      <canvas id="tank" width="480" height="270" aria-label="摸鱼小缸：划动空水带动小鱼，点空白水面投喂，点小鱼摸头"></canvas>
+      <canvas id="tank" width="480" height="270" aria-label="摸鱼小缸：点空白水面投喂，点小鱼摸头"></canvas>
       <script src="js/boot.js?v=9e24f9295163"></script>
     </section>
 
     <section class="how" aria-label="玩法提示">
-      <div class="how-item"><b>鱼店</b>点左上角小店，选「看详情」可开关繁殖。同一对成鱼只配一次，近亲不能配对</div>
-      <div class="how-item"><b>投喂</b>点空白水面才撒鱼食。看到「停喂」先等倒计时结束。同鱼 60 秒吃 4 粒手投鱼食会撑死</div>
+      <div class="how-item"><b>鱼店</b>点左上角小店，查看鱼种详情可开关繁殖。同一对成鱼只配一次，近亲不能配对</div>
+      <div class="how-item"><b>投喂</b>点空白水面投喂。单鱼 60 秒吃 4 粒手投鱼食会撑死。断粮 5 小时停产，6 小时虚弱</div>
       <div class="how-item"><b>陪伴</b>点小鱼是摸头，增加亲密度。悬停或轻点查看鱼卡。双击空白玻璃召唤小鱼</div>
       <div class="how-item"><b>自由造景</b>点右下「⋯ → 设置 → 更多功能」切换布局。每件永久加快吐币 4%，摆放再加 2%</div>
     </section>
@@ -74,6 +76,24 @@
       晴海绘卷 · 浅海、石拱遗迹、洞窟三处场景与实时合成配乐 · 无需安装，点开即玩 · 进度保存在当前浏览器（电脑端体验更佳）
     </footer>
   </main>
+
+  <dialog id="mobile-shop" aria-labelledby="shop-heading">
+    <header>
+      <h2 id="shop-heading">海底鱼店</h2>
+      <span class="shop-balance"></span>
+      <button type="button" data-action="modal:close" aria-label="关闭商店">×</button>
+    </header>
+    <nav aria-label="商店分类"></nav>
+    <div class="shop-tools"></div>
+    <div class="shop-list"></div>
+    <div class="shop-status" role="status"></div>
+  </dialog>
+
+  <dialog id="tab-conflict" aria-labelledby="tab-heading">
+    <h2 id="tab-heading">此页鱼缸已暂停</h2>
+    <p></p>
+    <button type="button">在此接管</button>
+  </dialog>
 
   <noscript>
     <p style="text-align:center;color:#ffd76a;padding:16px">需要开启 JavaScript 才能玩「摸鱼小缸」。</p>

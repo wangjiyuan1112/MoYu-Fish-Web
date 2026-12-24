@@ -1,4 +1,31 @@
 'use strict';
+function fishBuyPrice(id) {
+  return id === 'clown' && state.clownOffer ? FIRST_CLOWN_PRICE : SPECIES[id].price;
+}
+
+// 余额与累计收入在结算、导入、重载时使用同一整数范围。
+function creditCoins(amount) {
+  const paid = Math.min(COIN_LIMIT - state.coins, amount);
+  state.coins += paid;
+  state.totalCoins = Math.min(COIN_LIMIT, state.totalCoins + paid);
+  return paid;
+}
+
+function breedingParent(f) {
+  return breedings.find(b => b.a === f || b.b === f);
+}
+function saleWarning(f) {
+  if (f.species !== 'betta') return '';
+  const name = f.gift ? '赠送斗鱼' : '这条斗鱼';
+  return '卖出' + name + '，每次少收 ' + coinValue(f) + ' 枚';
+}
+function saleBlock(f) {
+  if (f.relief) return '救济鱼不能出售';
+  const nest = breedingParent(f);
+  if (nest) return '正在孕育，' + Math.max(1, Math.ceil(nest.dur - nest.age)) + ' 秒后可出售';
+  if (sellPrice(f) > COIN_LIMIT - state.coins) return '金币已达存储上限，请先消费再出售';
+  return '';
+}
 function rollBuyQuality() {
   const r = Math.random();
   if (r < BALANCE.buyThresholds[0]) return 'common';
@@ -42,7 +69,7 @@ function qualityOf(f) { if (SPECIES[f?.species]?.noQuality) return ungraded; ret
 
 /** 出售价 = 基础价 × 品质倍率（普通1 / 稀有1.8 / 史诗3.2 / 传说6）× 等级加成 */
 function sellPrice(f) {
-  if (!f || f.dead) return 0;
+  if (!f || f.dead || f.relief) return 0;
   if (!isGrown(f)) return 0; // 鱼苗/幼鱼还在长大，暂不出售
   const def = SPECIES[f.species];
   if (!def) return 0;
@@ -70,13 +97,14 @@ function sellFish(f) {
     AUDIO.sfx('deny');
     return 0;
   }
+  const blocked = saleBlock(f);
+  if (blocked) { notify(blocked,'error'); return 0; }
   const price = sellPrice(f);
   const q = qualityOf(f);
   const def = SPECIES[f.species];
   if (q.id === 'legendary' || q.id === 'epic') protectSave('出售前');
   state.fish.splice(idx, 1);
-  state.coins += price;
-  state.totalCoins += price;
+  creditCoins(price);
   if (ui.sellConfirm === f.uid) ui.sellConfirm = null;
   if (ui.tappedFish === f) ui.tappedFish = null;
   ui.coinPulse = 1;

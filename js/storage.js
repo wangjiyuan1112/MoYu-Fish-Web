@@ -24,14 +24,18 @@ window.AQStorage = function createStorage(key, valid) {
   }
   function write(data, forceSnapshot = false) {
     if (!valid(data)) throw new Error('存档校验未通过');
-    const old = parse(localStorage.getItem(key));
+    const previous = localStorage.getItem(key);
+    if (window.AQTabs && !window.AQTabs.check(previous)) throw new Error('本页已停止写入存档');
+    const old = parse(previous);
     if (old) {
       const list = backups();
       if (forceSnapshot || !list.length || (old.lastSeen || 0) - (list[0].lastSeen || 0) >= 60000) {
         localStorage.setItem(backupKey, JSON.stringify([old, ...list].slice(0, 3)));
       }
     }
-    localStorage.setItem(key, JSON.stringify(data));
+    const raw = JSON.stringify(data);
+    localStorage.setItem(key, raw);
+    window.AQTabs?.committed(raw);
   }
   const eventsKey = key + ':events';
   function events() {
@@ -39,6 +43,7 @@ window.AQStorage = function createStorage(key, valid) {
     catch { return []; }
   }
   function checkpoint(data,event) {
+    if (window.AQTabs && !window.AQTabs.check(localStorage.getItem(key))) return;
     if (!valid(data)) throw new Error('无效快照');
     localStorage.setItem(eventsKey,JSON.stringify([{...data,event},...events()].slice(0,3)));
   }

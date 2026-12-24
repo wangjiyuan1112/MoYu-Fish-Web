@@ -381,11 +381,11 @@
     const fRow1 = el('div', 'cheat-row');
     fRow1.append(
       makeBtn('金币+1000', 'gold', () => runMutate(() => {
-        state.coins = clamp(state.coins + 1000, 0, 9999999);
+        state.coins = clamp(state.coins + 1000, 0, COIN_LIMIT);
         return `当前金币：${state.coins}`;
       })),
       makeBtn('金币+10000', 'gold', () => runMutate(() => {
-        state.coins = clamp(state.coins + 10000, 0, 9999999);
+        state.coins = clamp(state.coins + 10000, 0, COIN_LIMIT);
         return `当前金币：${state.coins}`;
       })),
       makeBtn('鱼食补满', 'green', () => runMutate(() => {
@@ -413,12 +413,9 @@
         return '已套用 12 条豪华预设';
       })),
       makeBtn('空白新开档', 'red', () => runMutate(() => {
-        const bak = localStorage.getItem(BACKUP_KEY);
-        localStorage.removeItem(SAVE_KEY);
+        if (!window.__aq.resetFresh()) throw Error('请在持有最新存档的页面重置');
         localStorage.removeItem(SAVE_KEY + ':backups');
         localStorage.removeItem(SAVE_KEY + ':events');
-        if (bak) localStorage.setItem(BACKUP_KEY, bak);
-        window.__aq.resetFresh();
         return '已重置为空白新开档';
       })),
     );
