@@ -269,6 +269,50 @@
     const exposure=Math.max(0,1-Math.abs(u-axis)/(spread*1.35));
     return exposure*(.76+.24*sin(.13*u-.06*v+t*1.3));
   }
+  // 在世界坐标沿光轴的法线取样。造景移动、翻转后仍与鱼背、水面的光束同向。
+  let decorBeam, beamTime, beamScene;
+  function decorSunlight(p,t) {
+    if(beamTime===t && beamScene===scene) return decorBeam;
+    const {slope,source,spread,tint}=optics[scene.id];
+    const middle=135, center=source+(middle-y)*slope;
+    const radius=spread*1.35+9, dx=radius/(1+slope*slope);
+    const beam=p.createLinearGradient(center-dx,middle+slope*dx,center+dx,middle-slope*dx);
+    const shade=[4,54,83];
+    for(let i=0;i<=48;i++) {
+      const sun=sunlightAt(center+radius*(i/24-1),middle,t);
+      const cool=.20*(1-sun);
+      const warm=.17*sun;
+      const a=cool+warm;
+      const rgb=tint.map((c,k)=>Math.round((warm*c+cool*shade[k])/a));
+      beam.addColorStop(i/48,'rgba('+rgb.join(',')+','+a+')');
+    }
+    beamScene=scene;
+    beamTime=t;
+    decorBeam=beam;
+    return beam;
+  }
+  function lightDecor(p,t,light) {
+    const {night,dusk,hour}=light;
+    p.save();
+    // 只在摆件自身的不透明区域混色，保持拱洞、枝叶和鱼的点击遮罩不变。
+    p.globalCompositeOperation='source-atop';
+    p.globalAlpha=1-night*.86;
+    p.fillStyle=decorSunlight(p,t);
+    p.fillRect(0,0,480,270);
+    const morning=Math.max(0,1-Math.abs(hour-7)/2)*(1-night);
+    const evening=hour>12 ? dusk : 0;
+    if(evening||morning) {
+      p.globalAlpha=evening*.24+morning*.10;
+      p.fillStyle=evening?'#f57f31':'#faeba6';
+      p.fillRect(0,0,480,270);
+    }
+    if(night) {
+      p.globalAlpha=night*.54;
+      p.fillStyle='#041d45';
+      p.fillRect(0,0,480,270);
+    }
+    p.restore();
+  }
   const clamp=sprites.clamp;
   const rand=n=>{const r=Math.sin(n*12.9898+78.233)*43758.5453;return r-Math.floor(r);};
   const glints=Array.from({length:135},(_,i)=>({
@@ -514,7 +558,7 @@
   }
   window.AQWorld = {
     TANK_VIEW, TANKS, ready, sceneReady, sandTop, lightingAt, drawKelp,
-    nextScene, drawShrimp, sunlightAt,
+    nextScene, drawShrimp, sunlightAt, lightDecor,
     shrimpFloor(u){
       return sandTop(u)+(scene.id==='D'?10:scene.id==='A'?2:0);
     },

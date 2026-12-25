@@ -1591,7 +1591,7 @@ function updateAmbient(dt) {
     amb.stone -= dt;
     if (amb.stone <= 0) {
       amb.stone = rnd(0.26, 0.44);
-      const [x,y] = layout.point('bubbler',13,1);
+      const [x,y] = layout.point('bubbler');
       spawnBubble(x+rnd(-3,3), y, { size: pick([6,8,8,10,12]), vy: -rnd(21,32), wob:rnd(4,8), life:rnd(4,6) });
     }
   }
@@ -1601,9 +1601,9 @@ function updateAmbient(dt) {
     if (amb.moss <= 0) {
       amb.moss = rnd(1.6, 3.4);
       const spots = [];
-      if (state.decor.bigBranch) spots.push(layout.point('bigBranch',55,42), layout.point('bigBranch',102,26));
-      if (state.decor.mossTree) spots.push(layout.point('mossTree',32,14));
-      if (state.decor.driftwood) spots.push(layout.point('driftwood',51,13));
+      if (state.decor.bigBranch) spots.push(layout.point('bigBranch',[.68,.30]), layout.point('bigBranch',[.83,.18]));
+      if (state.decor.mossTree) spots.push(layout.point('mossTree'));
+      if (state.decor.driftwood) spots.push(layout.point('driftwood'));
       if (spots.length) {
         const sp = pick(spots);
         spawnBubble(sp[0] + rnd(-6, 6), sp[1] + rnd(-4, 4), { size: pick([6, 8]), vy: -rnd(12, 19), wob: rnd(3, 6) });
@@ -1615,7 +1615,7 @@ function updateAmbient(dt) {
     amb.fall -= dt;
     if (amb.fall <= 0) {
       amb.fall = rnd(0.25, 0.5);
-      spawnBubble(...layout.point('rockery',57,84), {size:7, vy:-rnd(10,18), wob:3});
+      spawnBubble(...layout.point('rockery'), {size:7, vy:-rnd(10,18), wob:3});
     }
   }
   if (state.decor.gundam) {
@@ -1623,14 +1623,14 @@ function updateAmbient(dt) {
     amb.gundam -= dt;
     if (amb.gundam <= 0) {
       amb.gundam = rnd(2.4, 4.6);
-      spawnSparkles(...layout.point('gundam',48,49),1,2,{size:7});
+      spawnSparkles(...layout.point('gundam'),1,2,{size:7});
     }
   }
   if (state.decor.clam) {
     amb.clam -= dt;
     if (amb.clam <= 0) {
       amb.clam = rnd(2.2, 4.4);
-      const pos = layout.point('clam',22,16);
+      const pos = layout.point('clam');
       spawnSparkles(...pos, 1, 3, {size:7});
       if (Math.random() < 0.5) spawnBubble(...pos,{size:6,vy:-rnd(12,20),wob:3});
     }
@@ -1640,7 +1640,7 @@ function updateAmbient(dt) {
     amb.carpet -= dt;
     if (amb.carpet <= 0) {
       amb.carpet = rnd(0.9, 2.0);
-      const pos = Math.random()<0.5 ? layout.point('carpet',33,6) : layout.point('carpet2',33,4);
+      const pos = layout.point(Math.random()<0.5 ? 'carpet' : 'carpet2');
       spawnBubble(...pos, {size:6,vy:-rnd(9,17),wob:3,life:rnd(2.4,4.2)});
     }
   }
@@ -2435,14 +2435,22 @@ function softAction(f, text, fill, stroke, color) {
   };
 }
 
-function drawNightGlow() {
-  const n = light.night;
+function drawNightGlow(n) {
   if (n < 0.12) return;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
+  if (state.decor.beacon) {
+    const [x,y] = layout.point('beacon');
+    const glow = ctx.createRadialGradient(x,y,1,x,y,12);
+    glow.addColorStop(0, `rgba(255,183,70,${.85*n})`);
+    glow.addColorStop(.32, `rgba(255,157,42,${.36*n})`);
+    glow.addColorStop(1, 'rgba(255,125,24,0)');
+    ctx.fillStyle=glow;
+    ctx.fillRect(x-12,y-12,24,24);
+  }
   if (state.decor.gundam) {
     // 探机残骸的绿色电子眼
-    const [gx,gy] = layout.point('gundam',48,49);
+    const [gx,gy] = layout.point('gundam');
     const gg = ctx.createRadialGradient(gx,gy,1,gx,gy,16);
     gg.addColorStop(0, `rgba(90,255,150,${0.55 * n})`);
     gg.addColorStop(1, 'rgba(60,255,140,0)');
@@ -2450,7 +2458,7 @@ function drawNightGlow() {
     ctx.beginPath(); ctx.arc(gx,gy,16,0,Math.PI*2); ctx.fill();
   }
   if (state.decor.clam) {
-    const [px,py] = layout.point('clam',22,16);
+    const [px,py] = layout.point('clam');
     const pg = ctx.createRadialGradient(px,py,1,px,py,22);
     pg.addColorStop(0, `rgba(180,235,255,${0.22 * n})`);
     pg.addColorStop(1, 'rgba(150,220,255,0)');
@@ -2557,7 +2565,7 @@ function drawScene() {
     ctx.clip();
   }
   resetLabels();
-  depthView.backdrop(t,light,state,!!editing,lowPower);
+  depthView.backdrop(t,light,state,lowPower);
   if (visit) {
     drawVisitWater();
     ctx.save();
@@ -2591,7 +2599,8 @@ function drawScene() {
     ctx.fillRect(-1,-1,2,2);ctx.restore();
   }
   if(!visit && !editing && !lowPower)WORLD.tankAccents(ctx,t,state.tank);
-  depthView.scenery(t,light.night,!!editing);
+  const decorLight=visit?.id===5 ? {...light,night:Math.max(light.night,visitFade()*.85)} : light;
+  depthView.scenery(t,decorLight,!!editing);
   drawTurtle();
   drawChest();
   drawPellets();
@@ -2615,7 +2624,7 @@ function drawScene() {
     ctx.restore();
   }
   WORLD.drawLighting(ctx, light, t);
-  drawNightGlow();
+  drawNightGlow(decorLight.night);
   drawOcean(true);
   drawKnock();
   drawParticles();

@@ -16,46 +16,52 @@
     paint({c,fill,stroke,oval,box},w,h);
     return canvas;
   }
-  // 透明图集的取样矩形与存档逻辑尺寸分离，商店和造景共用同一份画布。
+  // 以确认过的两张 ImageGen 造景原画分件打包，每格保留透明边距。
+  // 取样矩形与存档逻辑尺寸分离，商店和造景共用同一份画布。
   const regions = [
     // 名称、逻辑宽高、图集 x/y/宽/高
-    ['coralGarden',58,36,9,6,340,354],
-    ['kelp',72,118,407,0,274,367],
-    ['bubbler',26,16,752,104,287,233],
-    ['clam',44,26,1090,23,350,320],
-    ['carpet',66,20,6,437,353,219],
-    ['iwagumi',66,50,364,395,365,287],
-    ['mossTree',60,58,735,363,330,337],
-    ['holland',80,60,1077,368,369,331],
-    ['driftwood',76,46,0,805,370,214],
-    ['bigBranch',176,124,369,717,354,343],
-    ['rockery',140,108,721,732,362,348],
-    ['gundam',112,100,1086,708,362,372],
+    ['coralGarden',58,36,0,0,378,331],
+    ['kelp',72,118,380,0,404,335],
+    ['bubbler',26,16,784,0,373,202],
+    ['clam',44,26,1160,0,351,290],
+    ['carpet',66,20,0,336,339,216],
+    ['iwagumi',66,50,340,336,324,301],
+    ['mossTree',60,58,664,336,434,308],
+    ['holland',80,60,1100,336,371,302],
+    ['driftwood',76,46,0,644,427,300],
+    ['bigBranch',176,124,428,644,342,355],
+    ['rockery',140,108,772,644,392,341],
+    ['gundam',112,100,1164,644,370,354],
   ];
   const voyage = [
-    ['conch',38,29,15,90,417,325], ['fan',67,62,450,19,434,417],
-    ['amphora',43,43,891,15,424,417], ['anchor',49,55,1351,6,393,427],
-    ['quartz',48,45,17,460,404,401], ['temple',84,74,444,444,435,421],
-    ['beacon',49,58,921,441,366,426], ['wreck',92,77,1344,442,416,423],
+    ['conch',38,29,0,0,432,379], ['fan',67,62,432,0,514,403],
+    ['amphora',43,43,948,0,455,386], ['anchor',49,55,1404,0,398,396],
+    ['quartz',48,45,0,404,397,426], ['temple',84,74,400,404,480,437],
+    ['beacon',49,58,880,404,356,446], ['wreck',92,77,1236,404,486,443],
   ];
+  // 网页端沿用 garden.js 的构建版本，防止新坐标裁到缓存的旧图集。
+  const atlasVersion = new URL(document.currentScript.src).search;
   async function loadDecor(file, cells) {
     const atlas = new Image();
-    atlas.src = file;
+    atlas.src = file + atlasVersion;
     await atlas.decode();
     for (const [id,w,h,x,y,sw,sh] of cells) {
       const img = newCanvas(sw,sh);
       img.logicalW=w;
       img.logicalH=h;
+      // 保留海草的避险高度和草毯铺地宽度，其余造景在原有占位内等比放置。
+      const fit=Math.min(w/sw,h/sh);
+      const stretch=id==='kelp'||id==='carpet';
+      img.drawW=stretch?w:sw*fit;
+      img.drawH=stretch?h:sh*fit;
       const pen = img.getContext('2d');
-      pen.filter='contrast(108%) saturate(109%)';
       pen.drawImage(atlas,x,y,sw,sh,0,0,sw,sh);
-      pen.filter='none';
       // 上缘接暖光，底部混入海水的蓝绿色，保持轮廓透明。
       pen.globalCompositeOperation='source-atop';
       const water=pen.createLinearGradient(0,0,sw*.24,sh);
-      water.addColorStop(0,'#fff4b51a');
-      water.addColorStop(.4,'#008b980b');
-      water.addColorStop(1,'#003b6259');
+      water.addColorStop(0,'#fff4b50f');
+      water.addColorStop(.4,'#008b9806');
+      water.addColorStop(1,'#003b6233');
       pen.fillStyle=water;
       pen.fillRect(0,0,sw,sh);
       DECOR[id]=img;

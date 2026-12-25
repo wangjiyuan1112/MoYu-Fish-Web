@@ -93,7 +93,7 @@ function drawShopCard(idx,key) {
 
 function decorPreview(def) {
   const sprite = DECOR_SPR[def.id === 'coral' ? 'coralGarden' : def.id];
-  return { sprite, w: sprite.logicalW, h: sprite.logicalH };
+  return { sprite, w: sprite.width, h: sprite.height };
 }
 
 function drawDecorCard(id, idx, y0, def, preview, affordable, owned, placed) {
@@ -566,10 +566,12 @@ function buyFish(species, confirmed = false) {
 }
 
 function decorPlaceFx(id) {
-  const sprite = decorPreview(DECOR_MAP[id]);
-  const [x,y] = layout.point(id,sprite.w/2,sprite.h/2);
+  const [x,y] = layout.point(id,[.5,.5]);
   spawnSparkles(x,y,9,24,{size:9});
-  if (id === 'bubbler') for (let i=0;i<6;i++) spawnBubble(x+rnd(-4,4),y-i*3,{size:8,vy:-rnd(13,24)});
+  if (id === 'bubbler') {
+    const [bx,by] = layout.point(id);
+    for (let i=0;i<6;i++) spawnBubble(bx+rnd(-4,4),by-i*3,{size:8,vy:-rnd(13,24)});
+  }
 }
 
 function buyDecor(id) {

@@ -17,6 +17,11 @@ window.AQLayout = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(v,b));
   const base = key => key.replace(/2$/, '');
   const names = new Map(pieces.map(p => [p[0], p]));
+  // 特效锚点按画面宽高归一化，珍珠和探机镜头的夜光、粒子共用同一位置。
+  const emitters = {
+    bubbler:[.56,.32], clam:[.34,.70], carpet:[.35,.21], beacon:[.50,.13],
+    mossTree:[.45,.16], driftwood:[.31,.38], rockery:[.60,.90], gundam:[.38,.53],
+  };
   function sanitize(input) {
     return [0,1,2].map(i => {
       const layout = {};
@@ -37,7 +42,7 @@ window.AQLayout = (() => {
       const img = sprites[id === 'coral' ? 'coralGarden' : id];
       const w = img ? img.logicalW : 40, h = img ? img.logicalH : 30;
       const r = positions()[key] || {x, y, scale, flip:false, front:!!front};
-      return { ...r, key, id, img, w, h };
+      return { ...r, key, id, img, w, h, dw:img?.drawW ?? w, dh:img?.drawH ?? h };
     }
     function place(r) {
       const { key, scale, flip, front } = r;
@@ -45,9 +50,10 @@ window.AQLayout = (() => {
         x:clamp(Math.round(r.x),10,Math.max(10,470 - Math.ceil(r.w * scale))),
         y:clamp(Math.round(r.y),29,Math.max(29,250 - Math.ceil(r.h * scale)))};
     }
-    function point(key, x, y) {
+    function point(key, [u,v] = emitters[base(key)] || [.5,.5]) {
       const r = piece(key);
-      return [r.x + (r.flip ? r.w - x : x) * r.scale, r.y + y * r.scale];
+      const x = (r.w-r.dw)/2 + (r.flip ? 1-u : u)*r.dw;
+      return [r.x + x*r.scale, r.y + (r.h-r.dh + v*r.dh)*r.scale];
     }
     function refuge(f) {
       if (!state().decor.kelp) return null;
@@ -67,12 +73,14 @@ window.AQLayout = (() => {
       p.save();
       p.translate(r.x + (r.flip ? r.w*r.scale : 0),r.y);
       p.scale(r.flip ? -r.scale : r.scale,r.scale);
+      // 保持原布局的底边中点，阴影与画面一起居中。
+      p.translate((r.w-r.dw)/2,r.h-r.dh);
       // 贴地阴影随摆件一起缩放，拱桥中间留空。
-      const feet = r.id==='driftwood' ? [.18,.82] : [.5];
+      const feet = r.id==='driftwood' ? [.22,.75] : r.id==='kelp' ? [.22] : [.5];
       for(const foot of feet){
         p.save();
-        p.translate(r.w*foot,r.h*.951);
-        p.scale(r.w*.59/feet.length,Math.min(7,r.h*.14));
+        p.translate(r.dw*foot,r.dh*.951);
+        p.scale(r.dw*(r.id==='kelp' ? .29 : .59)/feet.length,Math.min(7,r.dh*.14));
         const shade=p.createRadialGradient(0,0,0,0,0,1);
         shade.addColorStop(0,'#042e42a8');shade.addColorStop(.42,'#08344868');
         shade.addColorStop(1,'#06344400');
@@ -81,17 +89,18 @@ window.AQLayout = (() => {
       if (r.id==='kelp') {
         // 以根部为支点，随潮流倾斜。
         const lean = (r.flip ? -1 : 1) * (.25*tideStrength() + .037*Math.sin(t*1.14)+.055*waterFlow(r.y,t));
-        p.transform(1,0,lean,1,-r.h*lean,0);
+        p.transform(1,0,lean,1,-r.dh*lean,0);
       }
       p.imageSmoothingEnabled=true;
       p.imageSmoothingQuality="high";
       // 调整色彩而不改变 alpha，点击遮挡继续沿用原图轮廓。
       if(!r.front && r.id!=='kelp')p.filter='saturate(.84) brightness(.96)';
-      if (r.img) p.drawImage(r.img,0,0,r.w,r.h);
+      if (r.img) p.drawImage(r.img,0,0,r.dw,r.dh);
       p.restore();
     }
     const ids=pieces.map(([k])=>base(k));
-    function draw(front,t,editing=false, target=ctx) {
+    let illuminated;
+    function draw(front,t,editing,target,light) {
       const current=state(), pos=positions();
       let next=0;
       for(let i=0;i<ids.length;i++) if(current.decor[ids[i]]) next |= 1<<i;
@@ -99,8 +108,9 @@ window.AQLayout = (() => {
       if(editing || cachedState!==current || cachedLayout!==pos || mask!==next || cachedW!==ctx.canvas.width) {
         invalidate();cachedState=current;cachedLayout=pos;mask=next;cachedW=ctx.canvas.width;
       }
-      if(!layers.has(front)){
-        const stack=[];
+      let stack=layers.get(front);
+      if(!stack){
+        stack=[];
         let pen=null;
         for (const [key] of pieces) {
           if (!current.decor[base(key)]) continue;
@@ -115,16 +125,21 @@ window.AQLayout = (() => {
           }
           paintPiece(pen,r,t);
         }
-        if(editing) {
-          for(const item of stack) paintPiece(target,item.r,t);
-          return;
-        }
-        layers.set(front,stack);
+        if(!editing) layers.set(front,stack);
       }
-      for(const item of layers.get(front)){
-        if(item.image) target.drawImage(item.image,0,0,480,270);
-        else paintPiece(target,item.r,t);
+      if(!stack.length) return;
+      // 前后景复用一个临时层。光照只影响本帧，避免反复染色静态缓存或后面的水景。
+      if(!illuminated || illuminated.canvas.width!==ctx.canvas.width) {
+        illuminated=window.AQSprites.newCanvas(ctx.canvas.width,ctx.canvas.height).getContext('2d');
+        illuminated.setTransform(ctx.getTransform());
       }
+      illuminated.clearRect(0,0,480,270);
+      for(const item of stack){
+        if(item.image) illuminated.drawImage(item.image,0,0,480,270);
+        else paintPiece(illuminated,item.r,t);
+      }
+      world.lightDecor(illuminated,t,light);
+      target.drawImage(illuminated.canvas,0,0,480,270);
     }
     function open() {
       const keys = pieces.map(a=>a[0]).filter(k=>state().decor[base(k)]);
