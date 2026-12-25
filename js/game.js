@@ -2805,7 +2805,7 @@ function drawResources() {
   // 试稿的透明原图带留白，按按钮宽度的 1.5 倍绘制。
   craft.icon(ctx,'shop',end+15.5,cy,36);
   if(visit){
-    const reward=['吐币翻倍',visit.paid?'已领取':'点海豚','已记录',visit.paid?'珍珠入藏':'等待开贝','顺流游动','夜光轨迹',visit.paid?'已领取':'等待赠礼'][visit.id];
+    const reward=['吐币翻倍',visit.paid?'已领取':'点海豚','已记录',visit.paid?'珍珠入藏':'等待开贝','顺流游动','夜光轨迹'][visit.id];
     craft.glass(ctx,230,cy-12,108,24,false);
     craft.fishSeal(ctx,243,cy,.77,'#246164');
     txt(reward+' · '+Math.ceil(visit.duration-visit.age)+'秒',291,cy,{size:11,baseline:'middle',align:'center',color:'#46331d',shadow:false});
@@ -3216,7 +3216,7 @@ const HELP_SHARED = [
   '过饱会鼓肚减速，60 秒内手喂同一条鱼四粒会撑死，可点捞或一键捞走。',
   '断粮五小时停产，六小时虚弱。每对只配一次，亲子和同父或同母不能配对。',
   '鱼苗十分钟长大。亲鱼休息二十分钟。繁殖宝宝按半价出售。品质越高越值钱，约 1% 是美人鱼。',
-  '海洋奇遇：巨鲸、海豚、水母、珍珠、海流、蓝眼泪和寄居蟹。',
+  '海洋奇遇：巨鲸、海豚、水母、珍珠、海流和蓝眼泪。',
   '图鉴收藏奇遇、斗鱼色系、家谱和陪伴，新解锁会亮感叹号。',
   '掠食鱼会追小鱼，点它就能吓停。河豚、水母、美人鱼不会被吞。',
 ];

@@ -12,7 +12,6 @@
     [2, '2 水母'],
     [3, '3 珍珠 +1'],
     [4, '4 海流 +4'],
-    [6, '6 寄居蟹'],
     [5, '5 蓝眼泪', false],
   ];
 
@@ -616,7 +615,7 @@
     const hr = currentHour();
     const alive = state.fish.filter((f) => !f.dead).length;
     const found = state.ocean.counts.filter(Boolean).length;
-    summaryEl.textContent = `${state.coins}金 · 食${state.food}/${state.foodMax} · 珠${state.ocean.pearls} · ${found}/7 · 鱼${alive}/${FISH_CAP} · ${hr.toFixed(1)}h`;
+    summaryEl.textContent = `${state.coins}金 · 食${state.food}/${state.foodMax} · 珠${state.ocean.pearls} · ${found}/${encounters.length} · 鱼${alive}/${FISH_CAP} · ${hr.toFixed(1)}h`;
 
     if (visit) {
       const pct = Math.min(100, Math.round((visit.age / Math.max(1, visit.duration)) * 100));

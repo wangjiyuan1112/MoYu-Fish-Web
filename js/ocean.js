@@ -7,12 +7,11 @@ const encounters = [
   ['珍珠诞生','贝壳张开后，收藏一颗珍珠',20],
   ['海流来袭','水草和鱼群顺流而动，补充 4 份鱼食',24],
   ['蓝眼泪','短暂入夜，游鱼点亮蓝色微光',45],
-  ['寄居蟹搬家','小蟹搬着新家，送来 3 至 10 枚金币',30],
 ];
 function oceanLog(raw={}) {
   return { counts:encounters.map((_,i)=>sanitizeInt(raw?.counts?.[i],0,9999999,0)),
     pearls:sanitizeInt(raw?.pearls,0,9999999,0),
-    last:sanitizeInt(raw?.last,-1,6,-1), wait:clamp(Number(raw?.wait)||rnd(90,180),1,480) };
+    last:Number.isInteger(raw?.last) && encounters[raw.last] ? raw.last : -1, wait:clamp(Number(raw?.wait)||rnd(90,180),1,480) };
 }
 let visit=null;
 // 只保存事件事实，光迹等临时绘制缓存由场景重建。续播不调用 beginVisit，避免重复入账。
@@ -31,6 +30,7 @@ function resumeVisit(saved) {
   if (id === 1 && visit.paid) visit.greetedAt = clamp(Number(saved.greetedAt)||0,0,age);
 }
 function beginVisit(id) {
+  if (!Number.isInteger(id) || !encounters[id]) return;
   const log=state.ocean;
   visit={id,age:0,duration:encounters[id][2],paid:false};
   if(id===5) visit.trails=new Map();
@@ -65,13 +65,9 @@ function tickOcean(dt) {
       v.trails.set(f.uid,line);
     }
   }
-  if(!v.paid && v.age>=v.duration*.45) {
-    if(v.id===3) {
-      state.ocean.pearls++; v.paid=true;
-      addFloat(246,173,'珍珠 +1','#fff8cd'); markDirty(); saveNow();
-    } else if(v.id===6) {
-      spawnCoin(214,206,Math.floor(rnd(3,11))); v.paid=true; saveNow();
-    }
+  if(v.id===3 && !v.paid && v.age>=v.duration*.45) {
+    state.ocean.pearls++; v.paid=true;
+    addFloat(246,173,'珍珠 +1','#fff8cd'); markDirty(); saveNow();
   }
   if(v.age>=v.duration) { visit=null; markDirty(); }
 }
@@ -126,15 +122,16 @@ function bubbleRing(age){
 function drawOcean(front) {
   if(!visit) return;
   const {id,age,duration,paid}=visit;
+  // 读档时奇遇可能早于访客图集恢复，资源到位后再绘制。
+  const art=SP.guests;
+  if (id<4 && !art?.[['whale','dolphin','jelly','shell'][id]]) return;
   const u=age/duration, wave=Math.sin(age*2);
   const alpha=visitFade(1.8);
-  const path=(d,color)=>{ctx.fillStyle=color;ctx.fill(new Path2D(d));};
   const oval=(x,y,a,b,color)=>{
     ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,a,b,0,0,Math.PI*2);ctx.fill();
   };
   ctx.save();
   ctx.globalAlpha=alpha;
-  const art=SP.guests;
   if(!front && id===0){
     ctx.translate(-225+930*u,95+6*Math.sin(age*.5));
     ctx.rotate(-.055+.024*Math.sin(age*.47));
@@ -214,13 +211,6 @@ function drawOcean(front) {
         }
       });
     }
-  } else if(front && id===6) {
-    ctx.translate(-28+536*u,220+Math.sin(age*9)*1.5);
-    for(let i=-1;i<=2;i++)oval(i*7,3+2*Math.sin(age*10+i),3,6,'#d76546');
-    oval(-5,-7,15,14,'#efbd74');
-    path('M-19 -5 Q-13 -25 1 -14 Q11 -2 -4 0 Q-16 -1 -8 -11 Q-2 -15 1 -6 Q-6 -13 -6 -5 Q4 0 1 -11 Q-9 -21 -19 -5','#935339');
-    oval(10,-2,10,7,'#f57b44');oval(22,-4,6,4,'#ff9657');
-    for(const x of [9,16]){oval(x,-11,3,4,'#fff5cc');oval(x+1,-11,1.5,2,'#302e41');}
   }
   ctx.restore();
   if(front){
@@ -323,10 +313,10 @@ function drawBook() {
   if(bookTab===3) return drawCompanions(text,portrait);
   if(bookTab===0) {
     const o=state.ocean;
-    text('已遇见 '+o.counts.filter(Boolean).length+' / 7',57,49,mint);
+    text('已遇见 '+o.counts.filter(Boolean).length+' / '+encounters.length,57,49,mint);
     text('珍珠  × '+o.pearls,421,49,gold,13,'right');
     encounters.forEach(([name,desc],i)=>{
-      const y=70+i*25;
+      const y=72+i*28;
       if(i%2===0 || visit?.id===i) pxRect(51,y,377,23,visit?.id===i?'#286562':'#123447',3);
       text(name,58,y+5,o.counts[i]?gold:'#97acba',13);
       text(desc,134,y+6,'#d6e5ee',11);
