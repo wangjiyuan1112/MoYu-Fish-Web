@@ -93,7 +93,7 @@ function breedReadyFish(species) {
   if (SPECIES[species]?.noBreed) return [];
   return state.fish.filter(
     (f) => f.species === species && !f.dead && !f.relief && isGrown(f) && f.breedCooldown <= 0 && f.fullness >= BREED_MIN_FULLNESS
-      && f.coverTime <= 0 && !['heart', 'joy', 'hunt', 'seek'].includes(f.state)
+      && f.coverTime <= 0 && !['joy', 'hunt', 'seek'].includes(f.state)
   );
 }
 /** 检查并开始一窝：只有在缸里同种成鱼 ≥2、没有死鱼、有位置、父母不饿不累时才会触发 */
@@ -124,7 +124,7 @@ function startBreeding(species, opt = {}) {
   markPair(a,b);
   a.breedCooldown = BREED_COOLDOWN;
   b.breedCooldown = BREED_COOLDOWN;
-  for (const p of [a, b]) { p.joy = null; p.heartEv = null; }
+  for (const p of [a, b]) p.joy = null;
   a.state = 'breed'; b.state = 'breed';
   a.pellet = null; b.pellet = null;
   a.huntTarget = null; b.huntTarget = null; a.huntTimer = 0; b.huntTimer = 0;
@@ -181,12 +181,10 @@ function finishBreeding(ev) {
     coinTimer: rnd(12, 20), petCooldown: rnd(6, 12), breedCooldown: 0,
   });
   if (!child) return null;
-  // 孵化后双亲一起绕着宝宝游一个心形（7 秒），游完再各自散开
   for (const p of [a, bp]) {
     if (p.huntTarget) { p.huntTarget = null; p.huntTimer = 0; }
     p.boost = 1.2;
   }
-  startHeartSwim(a, bp, ev.x, ev.y);
   huntStats.births += 1;
   // 孵化特效：一簇气泡 + 爱心 + 星屑
   for (let i = 0; i < 9; i++) spawnBubble(mx + rnd(-16, 16), my + rnd(-8, 10), { size: pick([6, 8, 10]), vy: -rnd(22, 40), wob: rnd(3, 6) });

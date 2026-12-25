@@ -130,7 +130,6 @@ let huntRollOverride = null;    // 仅测试用：强制掠食出手概率判定
 let autoBreedEnabled = true;    // 自动配对繁殖（可在测试场景里关闭以隔离断言）
 let autoHuntEnabled = true;     // 自动捕食判定（同上）
 let breedings = [];             // 正在孕育中的小窝（父母 + 位置 + 进度）
-let heartSwims = [];            // 孵化后双亲一起游心形的事件
 let labelQueue = [];            // 本帧所有头顶标签（统一排版防重叠后再绘制）
 const lastMouseInTank = { x: 0, y: 0, ok: false }; // 最近一次鼠标落在缸内的位置（开心转圈的圆心）
 // 夜里的发光宝箱小事件：每小时触发一次（仅夜间计时；入夜后第一只很快先来）
@@ -139,7 +138,7 @@ const CHEST_FIRST_DELAY = 15;  // 入夜 / 启动后第一只的等待时间（�
 const chest = { active: false, timer: CHEST_FIRST_DELAY, x: -40, baseY: 100, y: 100, dir: 1, speed: 10, phase: 0, spark: 0.4, glow: 0 };
 let chestWasNight = false;     // 上一帧是否处在夜晚（用于入夜时重置首只宝箱的等待）
 let huntRollAcc = 0;            // 掠食判定节拍
-const huntStats = { started: 0, eaten: 0, births: 0, breedingStarted: 0, joyStarted: 0, heartSwims: 0 };
+const huntStats = { started: 0, eaten: 0, births: 0, breedingStarted: 0, joyStarted: 0 };
 
 let pellets = [];
 const wallet = { x: 24, get y() { return state.tank === 'classic' ? 21.5 : 13.5; }, flightTime: 0.62 };
@@ -301,7 +300,6 @@ function addFishTo(s, species, opt = {}) {
     boost: 0,
     joy: null,          // 开心转圈：{ cx, cy, r, ang, dir, age, dur, trail }
     joyCd: 0,           // 距离下次可以转圈的冷却（秒）
-    heartEv: null,      // 正在参与的心形巡游事件
   };
   f.level = levelFromXp(f.xp);
   if (!dead) digestMeals(f,0);
@@ -1190,7 +1188,6 @@ function killFish(f, overfed = false) {
   f.boost = 0;
   f.happyTimer = 0;
   f.joy = null;
-  f.heartEv = null;
   f.vx = 0;
   f.vy = 0;
   // 浮在偏上方一点，保证头顶「捞」字标签落在提示条下方、玻璃口内
@@ -1347,142 +1344,6 @@ function endJoy(f) {
     f.boost = Math.max(f.boost || 0, 0.5);
   }
   f.joyCd = rnd(JOY_CD_MIN, JOY_CD_MAX);
-}
-
-// ------------------------------------------------------------------
-// 互动二：孵化完成后，双亲一起绕着宝宝游一个心形
-// ------------------------------------------------------------------
-// 预计算平滑心形轨迹：解析心形采样 48 点 → Chaikin 圆角切角 2 轮（192 点），顶部凹尖被磨圆
-const HEART_UNIT = (() => {
-  const N = 48;
-  let pts = [];
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const hx = 16 * Math.pow(Math.sin(a), 3);
-    const hy = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
-    pts.push([hx, -(hy + 3.45)]);
-  }
-  for (let it = 0; it < 2; it++) {
-    const next = [];
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i], q = pts[(i + 1) % pts.length];
-      next.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25]);
-      next.push([p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]);
-    }
-    pts = next;
-  }
-  return pts;
-})();
-/** 心形参数曲线（Catmull-Rom 平滑插值）：s 为整圈进度（0~1，可为负 / 超过 1），画布 y 轴向下 */
-function heartPoint(ev, s, out) {
-  const n = HEART_UNIT.length;
-  const ff = (((s % 1) + 1) % 1) * n;
-  const i = Math.floor(ff), tt = ff - i, t2 = tt * tt, t3 = t2 * tt;
-  const p0 = HEART_UNIT[(i - 1 + n) % n], p1 = HEART_UNIT[i % n];
-  const p2 = HEART_UNIT[(i + 1) % n], p3 = HEART_UNIT[(i + 2) % n];
-  const ux = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * tt + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
-  const uy = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * tt + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
-  out.x = ev.cx + ux * ev.k;
-  out.y = ev.cy + uy * ev.k;
-  return out;
-}
-function startHeartSwim(a, b, cx, cy) {
-  if (!a || !b || a.dead || b.dead) return null;
-  const wa = SP.FISH[a.species], wb = SP.FISH[b.species];
-  const big = Math.max(wa ? wa.w : 14, wb ? wb.w : 14) * FISH_SCALE;
-  const k = clamp(2.0 + big * 0.03, 2.0, 2.6); // 心形半宽 ≈ 16k
-  const halfW = 16 * k + big + 6;
-  const halfH = 13.6 * k;
-  const ev = {
-    a, b, k,
-    cx: clamp(cx, TANK_VIEW.x + halfW, TANK_VIEW.x + TANK_VIEW.w - halfW),
-    cy: clamp(cy, TANK_VIEW.y + 16 + halfH, 198 - halfH),
-    age: 0, dur: HEART_SWIM_SECONDS, trail: 0, done: false,
-    dir: Math.random() < 0.5 ? 1 : -1,
-    enter: 0.85, // 入场并轨时长（秒）：从配对位置缓缓并入心形
-    p0a: { x: a.x, y: a.y }, p0b: { x: b.x, y: b.y },
-  };
-  heartSwims.push(ev);
-  for (const f of [a, b]) {
-    f.state = 'heart';
-    f.heartEv = ev;
-    f.pellet = null;
-    f.joy = null;
-    f.huntTarget = null;
-    f.huntTimer = 0;
-    f.retarget = 0;
-    f.happyTimer = Math.max(f.happyTimer, 2);
-  }
-  huntStats.heartSwims += 1;
-  return ev;
-}
-function endHeartSwim(ev) {
-  if (!ev || ev.done) return;
-  ev.done = true;
-  const completed = ev.age >= ev.dur - 1e-6;
-  for (const f of [ev.a, ev.b]) {
-    if (!f) continue;
-    f.heartEv = null;
-    if (f.state === 'heart') {
-      f.state = 'wander';
-      // 顺着当前游动方向自然滑开，不原地急停
-      const sp = Math.hypot(f.vx, f.vy) || 1;
-      f.tx = clamp(f.x + (f.vx / sp) * 38, TANK_VIEW.x + 24, TANK_VIEW.x + TANK_VIEW.w - 24);
-      f.ty = clamp(f.y + (f.vy / sp) * 26, TANK_VIEW.y + 24, 194);
-      f.retarget = rnd(0.6, 1.0);
-      f.happyTimer = Math.max(f.happyTimer || 0, 0.8);
-    }
-  }
-  if (completed) {
-    // 完整游完一圈：收尾特效
-    spawnSparkles(ev.cx, ev.cy, 10, 20, { size: pick([7, 9]) });
-    for (let i = 0; i < 4; i++) spawnHeart(ev.cx + rnd(-12, 12), ev.cy + rnd(-10, 8), { size: pick([9, 12]) });
-    addFloat(ev.cx, ev.cy - 36, '心形巡游完成 ♥', '#ffb3cf');
-  }
-}
-/** 每帧推进心形巡游：计时、爱心拖尾、结束判定 */
-function updateHearts(dt) {
-  for (let i = heartSwims.length - 1; i >= 0; i--) {
-    const ev = heartSwims[i];
-    const a = ev.a, b = ev.b;
-    const invalid = !a || !b || a.dead || b.dead || !state.fish.includes(a) || !state.fish.includes(b)
-      || a.state !== 'heart' || b.state !== 'heart';
-    if (invalid) { endHeartSwim(ev); heartSwims.splice(i, 1); continue; }
-    ev.age += dt;
-    ev.trail -= dt;
-    if (ev.trail <= 0) {
-      ev.trail = 0.24;
-      for (const f of [a, b]) spawnHeart(f.x + rnd(-3, 3), f.y - 6, { size: pick([7, 9]), life: rnd(0.8, 1.2), vy: -rnd(6, 12) });
-      if (Math.random() < 0.5) spawnSparkles(ev.cx + rnd(-16, 16), ev.cy + rnd(-12, 12), 1, 4, { size: 5 });
-    }
-    if (ev.age >= ev.dur) { endHeartSwim(ev); heartSwims.splice(i, 1); }
-  }
-}
-/** 心形轨迹：虚线心形轮廓 + 顶部标签（画在鱼的后面） */
-function drawHeartFx() {
-  for (const ev of heartSwims) {
-    const fade = Math.min(1, ev.age / 0.6) * Math.min(1, (ev.dur - ev.age) / 0.8);
-    if (fade <= 0) continue;
-    const pt = { x: 0, y: 0 };
-    const N = 48;
-    ctx.save();
-    ctx.globalAlpha = 0.55 * fade;
-    ctx.fillStyle = '#ffb3cf';
-    for (let i = 0; i < N; i++) {
-      heartPoint(ev, i / N, pt);
-      ctx.fillRect(Math.round(pt.x) - 1, Math.round(pt.y) - 1, 2, 2);
-    }
-    ctx.restore();
-    const remain = Math.max(0, Math.ceil(ev.dur - ev.age));
-    const label = `心形 ${remain}s`;
-    const offer = () => ({
-      kind: 'mini', shared: ev, x: ev.cx, y: ev.cy - 13.6 * ev.k - 16,
-      w: Math.max(36, Math.ceil(measureText(label, 11)) + 12), h: 14, priority: 7,
-      text: label, fill: 'rgba(120, 48, 78, 0.4)', stroke: 'rgba(255, 210, 226, 0.42)', color: '#ffe8f2',
-    });
-    offerStatus(ev.a, 60, offer);
-    offerStatus(ev.b, 60, offer);
-  }
 }
 
 function petFish(f, x, y) {
@@ -1837,7 +1698,6 @@ function update(dt) {
   }
   waterDepth.settleOrder(state.fish);
   updateBreeding(dt);
-  updateHearts(dt);
   updatePredation(dt);
   updateFxCoins(dt);
   updateParticles(dt);
@@ -1903,12 +1763,12 @@ function drawCrown(ctx, cx, topY) {
 
 // ------------------------------------------------------------------
 // 头顶标签：先统一收集，再防重叠排版后绘制
-// （饥饿合并为「×N 饿」、死鱼「捞」横向错开、心形 / 孕育 / 成长标签互不遮挡且避开鱼身与顶部通知）
+// （饥饿合并为「×N 饿」、死鱼「捞」横向错开、孕育 / 成长标签互不遮挡且避开鱼身与顶部通知）
 // ------------------------------------------------------------------
 function requestLabel(spec) { labelQueue.push(spec); }
 let fishStatus = new Map();
 function resetLabels() { labelQueue.length = 0; fishStatus = new Map(); }
-// 同一条鱼只留最高优先级的一条头顶状态：危险 > 过饱 > 饥饿 > 孕育 > 心形 > 成长 > 行为。
+// 同一条鱼只留最高优先级的一条头顶状态：危险 > 过饱 > 饥饿 > 孕育 > 成长 > 行为。
 // 亲密度不占头顶，悬停信息卡里可以看到完整档位。
 function offerStatus(fish, rank, build) {
   if (!fish || fish.dead) return;
@@ -2735,7 +2595,6 @@ function drawScene() {
   drawTurtle();
   drawChest();
   drawPellets();
-  drawHeartFx();
   depthView.foreground();
   drawFishAll();
   drawBreedingFx();
@@ -3044,8 +2903,6 @@ function fishExtraStatus(f) {
   if (f.fullness > 100) bits.push((f.fullness >= 140 ? '再喂会撑死 · 停喂 ' : '过饱 ') + Math.max(1, Math.ceil(f.meals[0] || 0)) + 's');
   const nest = breedingParent(f);
   if (nest) bits.push('孕育 ' + Math.max(0, Math.ceil(nest.dur - nest.age)) + 's');
-  const heart = heartSwims.find((ev) => ev.a === f || ev.b === f);
-  if (heart) bits.push('心形 ' + Math.max(0, Math.ceil(heart.dur - heart.age)) + 's');
   return bits.join(' · ');
 }
 function touchCardRect(f) {
@@ -4231,12 +4088,12 @@ function resetRuntime() {
   ui.coinPulse = 0;
   ui.actionsOpen = false;
   saveDirty = false; saveTimer = 0; hungerSaveAcc = 0;
-  breedings = []; heartSwims = []; huntRollAcc = 0;
+  breedings = []; huntRollAcc = 0;
   lastMouseInTank.ok = false;
   huntRollOverride = null; mermaidRollOverride = null;
   autoBreedEnabled = true; autoHuntEnabled = true;
   huntStats.started = 0; huntStats.eaten = 0; huntStats.births = 0; huntStats.breedingStarted = 0;
-  huntStats.joyStarted = 0; huntStats.heartSwims = 0;
+  huntStats.joyStarted = 0;
 }
 
 function visibilityChanged() {
@@ -4608,27 +4465,15 @@ window.__aq = {
   hunt(pred, prey) { return startHunt(pred, prey); },
   eatPrey(pred, prey) { return eatPrey(pred, prey); },
   debugStats() { return { ...huntStats, breedings: breedings.length, autoBreed: autoBreedEnabled, autoHunt: autoHuntEnabled }; },
-  get heartSwims() { return heartSwims; },
   startJoy(f, opt) { return startJoy(f, opt || {}); },
   joyInfo(f) { return f && f.joy ? { ...f.joy } : null; },
-  ageHearts(sec) {
-    for (const ev of heartSwims.slice()) {
-      ev.age += Number(sec || 0);
-      if (ev.age >= ev.dur) {
-        endHeartSwim(ev);
-        const i = heartSwims.indexOf(ev);
-        if (i >= 0) heartSwims.splice(i, 1);
-      }
-    }
-    return heartSwims.length;
-  },
   setMouse(x, y) {
     mouse.x = x; mouse.y = y; mouse.inside = true;
     lastMouseInTank.x = x; lastMouseInTank.y = y; lastMouseInTank.ok = inTankView(x, y);
   },
   shopTabs: SHOP_TABS,
   speciesOrder: SPECIES_ORDER,
-  constants: { FEED_SECONDS, BREED_DURATION, GROW_SECONDS, PREDATION_CHANCE, MERMAID_CHANCE, BREED_COOLDOWN, FISH_CAP, SPECIES_CAP, JOY_MAX_FISH, HEART_SWIM_SECONDS, FEEDER_PRICE, AUTO_FEED_INTERVAL, AUTO_FEED_PELLETS },
+  constants: { FEED_SECONDS, BREED_DURATION, GROW_SECONDS, PREDATION_CHANCE, MERMAID_CHANCE, BREED_COOLDOWN, FISH_CAP, SPECIES_CAP, JOY_MAX_FISH, FEEDER_PRICE, AUTO_FEED_INTERVAL, AUTO_FEED_PELLETS },
   qualities: QUALITIES,
   decorDefs: DECOR_DEFS,
   // 场景预览辅助

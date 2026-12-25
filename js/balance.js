@@ -20,12 +20,10 @@ const AERATOR_BOOST = .03;
 const FEEDER_PRICE = 50000;
 const AUTO_FEED_INTERVAL = 1800; // 30 分钟
 const AUTO_FEED_PELLETS = 6;
-// 互动：开心时绕着鼠标快速游一圈 / 孵化后双亲一起游一个心形
+// 互动：开心时绕着鼠标快速游一圈
 const JOY_MAX_FISH = 3;          // 同时最多几条鱼在绕鼠标转圈
 const JOY_CD_MIN = 9;            // 单条鱼两次转圈的最小间隔（秒）
 const JOY_CD_MAX = 15;
-const HEART_SWIM_SECONDS = 7;    // 孵化后双亲一起游心形的时长
-const HEART_LAG = 0.03;          // 两条鱼沿心形路径的前后间距（占整圈比例）
 const BREED_COOLDOWN = 20 * 60;  // 配对后父母需要休息 20 分钟
 const BREED_COOLDOWN_MAX = BREED_COOLDOWN; // 读档与入缸时冷却上限，避免 20 分钟休息被截短
 const BREED_MIN_FULLNESS = 40;   // 配对所需的最低饱食度

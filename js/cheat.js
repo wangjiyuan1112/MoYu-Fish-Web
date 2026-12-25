@@ -554,7 +554,6 @@
     state.fish = [];
     if (Array.isArray(state.reserve)) state.reserve = [];
     breedings.length = 0;
-    heartSwims.length = 0;
     fishOrder.length = 0;
     scoopTargets.length = 0;
     lastAutoFeed.clear();
@@ -597,7 +596,6 @@
       f.huntTarget = null;
       f.huntTimer = 0;
       f.joy = null;
-      f.heartEv = null;
     }
     const ev = startBreeding(sp, { force: true, a: pair[0], b: pair[1], mermaid });
     if (!ev) throw new Error('配对失败（可能已达鱼缸容量上限）');

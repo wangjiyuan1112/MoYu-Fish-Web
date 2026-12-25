@@ -54,7 +54,7 @@ function eatPrey(pred, prey) {
 
 function startHunt(pred, prey) {
   if (!canEat(pred, prey)) return false;
-  if (pred.dead || pred.state === 'hunt' || pred.state === 'breed' || pred.state === 'seek' || pred.state === 'joy' || pred.state === 'heart') return false;
+  if (pred.dead || pred.state === 'hunt' || pred.state === 'breed' || pred.state === 'seek' || pred.state === 'joy') return false;
   for (const mate of state.fish) {
     if (!mate.dead && mate.species === prey.species && Math.hypot(mate.x-prey.x,mate.y-prey.y)<155) {
       mate.scatterUntil = t + rnd(1.6,2.6);
@@ -407,10 +407,9 @@ function updateFish(f, dt) {
   for (const o of state.fish) {
     if (o !== f && !o.dead && o.state === 'hunt' && o.huntTarget === f) { fleeing = true; hunter = o; break; }
   }
-  if (fleeing && (f.state === 'seek' || f.state === 'wander' || f.state === 'joy' || f.state === 'heart')) {
-    // 被盯上了：放弃转圈 / 心形巡游，先逃命
+  if (fleeing && (f.state === 'seek' || f.state === 'wander' || f.state === 'joy')) {
+    // 被盯上了：放弃转圈，先逃命
     if (f.joy) { f.joy = null; f.joyCd = Math.max(f.joyCd || 0, 4); }
-    f.heartEv = null;
     f.state = 'wander';
     f.pellet = null;
     f.retarget = 0.25;
@@ -475,32 +474,6 @@ function updateFish(f, dt) {
         if (Math.random() < 0.5) spawnSparkles(f.x, f.y - 4, 1, 6, { size: 5 });
       }
       if (j.age >= j.dur) endJoy(f);
-    }
-  }
-  if (f.state === 'heart') {
-    const ev = f.heartEv;
-    if (!ev || (ev.a !== f && ev.b !== f)) { f.state = 'wander'; f.heartEv = null; f.retarget = 0; }
-    else {
-      // 沿磨圆后的心形平滑曲线前进：两端稍缓，中段轻快；两条鱼一左一右并排而非简单缩放
-      const u = clamp(ev.age / ev.dur, 0, 1);
-      const base = u - (0.45 / (Math.PI * 2)) * Math.sin(Math.PI * 2 * u);
-      const lag = f === ev.a ? 0 : HEART_LAG;
-      const s = (base - lag) * ev.dir;
-      const pt = heartPoint(ev, s, { x: 0, y: 0 });
-      const eps = 0.004 * (ev.dir >= 0 ? 1 : -1);
-      const pt2 = heartPoint(ev, s + eps, { x: 0, y: 0 });
-      const pt1 = heartPoint(ev, s - eps, { x: 0, y: 0 });
-      let dxn = pt2.x - pt1.x, dyn = pt2.y - pt1.y;
-      const nl = Math.hypot(dxn, dyn) || 1;
-      const nx = -dyn / nl, ny = dxn / nl; // 垂直于游动方向的并排法线
-      const lane = (f === ev.a ? -1 : 1) * 3.4;
-      const pathX = pt.x + nx * lane, pathY = pt.y + ny * lane;
-      // 开场从配对结束时的位置缓缓并入心形轨迹，不瞬移也不生硬拐弯
-      const p0 = f === ev.a ? ev.p0a : ev.p0b;
-      const w = smoothStep(0, ev.enter, ev.age);
-      tx = p0.x + (pathX - p0.x) * w;
-      ty = p0.y + (pathY - p0.y) * w;
-      speed = Math.max(def.speed * 2.2, 58);
     }
   }
   if (f.state === 'seek' && f.pellet && !f.pellet.dead) {
@@ -571,8 +544,8 @@ function updateFish(f, dt) {
     f.state = 'wander';
   }
 
-  if (f.state === 'joy' || f.state === 'heart') {
-    // 特殊巡游：比例逼近目标点并限速，不走鱼群避让与边界回推，保证轨迹就是完整的圆 / 心形
+  if (f.state === 'joy') {
+    // 特殊巡游：比例逼近目标点并限速，不走鱼群避让与边界回推，保证轨迹就是完整的圆
     const halfW = fishInset(f);
     const gain = 9;
     let wx = (tx - f.x) * gain, wy = (ty - f.y) * gain;
