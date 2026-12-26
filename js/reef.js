@@ -258,9 +258,9 @@
   }
   // 各场景的光源、入射角和透光率与岩壁开口相配。
   const optics={
-    A:{source:86, spread:123, slope:.69, intensity:.56, tint:[255,236,164], reach:183, height:62, brightness:106},
-    C:{source:216,spread:100, slope:.54, intensity:.52, tint:[255,239,192], reach:169, height:46, brightness:101},
-    D:{source:202,spread:95, slope:.59, intensity:.49, tint:[255,237,179], reach:180, height:46, brightness:86}
+    A:{source:86, spread:123, slope:.69, intensity:.56, tint:[255,236,164], reach:183, height:92, brightness:106},
+    C:{source:216,spread:100, slope:.54, intensity:.52, tint:[255,239,192], reach:169, height:76, brightness:101},
+    D:{source:202,spread:95, slope:.59, intensity:.49, tint:[255,237,179], reach:180, height:76, brightness:86}
   };
   // 鱼背、浮游物和远处鱼群沿同一光轴受光，游到礁石旁逐渐变冷。
   function sunlightAt(u,v,t) {
@@ -363,10 +363,34 @@
   const reflectionColors=reflectionPalette();
   // 入夜后，波峰从金色过渡到冷蓝月光。时刻变化时只需更新色表。
   const moonlitColors=new Uint8ClampedArray(reflectionColors.length);
+  // 对水面颜色做双向递推模糊。保留原有透明度，让远端逐渐透出底图。
+  function softenSurface(frame,height){
+    const {width,height:rows,data}=frame, stride=width*4;
+    const start=Math.floor(rows*.22);
+    function blend(i,neighbor,k){
+      data[i]+=(data[neighbor]-data[i])*k;
+      data[i+1]+=(data[neighbor+1]-data[i+1])*k;
+      data[i+2]+=(data[neighbor+2]-data[i+2])*k;
+    }
+    // 半径按水面实际尺寸换算，普通和省电模式下保持相同的虚实过渡。
+    for(const dir of [1,-1]){
+      for(let j=dir>0?start:rows-1;j>=start && j<rows;j+=dir){
+        const radius=2.8*((j-start)/(rows-start))**2.5;
+        const kx=radius/(radius+w/width), ky=radius/(radius+height/rows);
+        const left=j*stride, right=left+stride;
+        if(dir>0){
+          for(let i=left+4;i<right;i+=4)blend(i,i-4,kx);
+          for(let i=right-8;i>=left;i-=4)blend(i,i+4,kx);
+        }
+        if(dir<0 && j===rows-1)continue;
+        for(let i=left;i<right;i+=4)blend(i,i-dir*stride,ky);
+      }
+    }
+  }
   let waves,surface;
   function updateSurface(t,night,lowPower){
     const {source,spread,height,brightness}=optics[scene.id];
-    const cols=w*(lowPower?1:1.25), rows=height*(lowPower?1.5:2.5);
+    const cols=w*(lowPower?1:1.25), rows=height*(lowPower?1.25:2);
     if(surface?.scene===scene && surface.time===t && surface.night===night && surface.frame.width===cols)return;
     waves??=waveMap();
     if(!surface || surface.frame.width!==cols || surface.frame.height!==rows){
@@ -389,21 +413,24 @@
     }
     // 从水下仰视，画面顶端最近。越接近远端，同样的像素跨度覆盖越大一片水面。
     for(let j=0;j<rows;j++){
-      const d=j/rows, scale=1/(1-.72*d);
-      const v=d*height*4.05*scale;
-      const fade=clamp((1-d)*2.1,0,1);
+      const d=j/rows, scale=1/(1-.84*d);
+      const v=d*height*3.65*scale;
+      const fade=clamp((1-d)*1.65,0,1);
       const alpha=255*fade*fade*(3-2*fade);
-      const base=brightness-30*d;
+      // 越远的细波越容易挤在同一像素内，先淡去短波，再让长波融入水色。
+      const detail=37*(1-d*d);
+      const base=brightness-34*d;
       for(let i=0;i<cols;i++){
         const u=(i-cols*.5)*step*scale;
         // 斜向交错的两股波随游戏时间漂移，长波带动细波一起起伏。
         const crest=waveAt(waves,waveSize,u*.86-t*10,v*.82+t*12+.36*u);
         const cross=waveAt(waves,waveSize,1.24*u+t*8+103,v*1.67-t*7-.96*u+crest*12);
-        const value=base+light[i]+crest*41+cross*37;
+        const value=base+light[i]+crest*41+cross*detail;
         const k=3*clamp(value|0,0,255),p=(j*cols+i)*4;
         pixels[p]=colors[k];pixels[p+1]=colors[k+1];pixels[p+2]=colors[k+2];pixels[p+3]=alpha;
       }
     }
+    softenSurface(frame,height);
     pen.putImageData(frame,0,0);
     surface.time=t;
     surface.scene=scene;
