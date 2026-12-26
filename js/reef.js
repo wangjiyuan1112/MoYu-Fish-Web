@@ -45,7 +45,7 @@
     },
     modern: {
       id: 'modern', shape: 'modern', name: '现代缸', price: 2680,
-      desc: '哑光石墨极简缸框，暖白 LED 灯条配浅灰推拉门底柜。',
+      desc: '哑光石墨搭配银灰切角，暖白灯光从缸沿透出。',
     },
     electronic: {
       id: 'electronic', shape: 'electronic', name: '电子缸', price: 5200,
@@ -53,8 +53,8 @@
     },
     jade: {id:'jade',shape:'jade',name:'青瓷缸',price:50000,desc:'青釉配金线，底座刻有层叠海浪。'},
     sakura: {id:'sakura',shape:'sakura',name:'樱花缸',price:50000,desc:'粉釉边框点缀樱花与金色花蕊。'},
-    star: {id:'star',shape:'star',name:'星夜缸',price:80000,desc:'靛青缸沿镶着银星与星座连线。'},
-    brass: {id:'brass',shape:'brass',name:'潜航缸',price:100000,desc:'旧铜铆钉、舷窗和深海蓝钢板。'},
+    star: {id:'star',shape:'star',name:'星夜缸',price:80000,desc:'靛青缸沿镶着弯月、星芒和精细的星盘刻度。'},
+    brass: {id:'brass',shape:'brass',name:'潜航缸',price:100000,desc:'旧铜铆接的深海舷窗，角落嵌着一枚黄铜压力表。'},
     royal: {id:'royal',shape:'royal',name:'黄金鱼缸',price:150000,desc:'红宝石王冠与金翼，缸沿流光闪烁，金粉随水升起。'},
   };
 
@@ -145,8 +145,8 @@
       for(let i=0;i<9;i++){
         const a=Math.max(0,sin(t*2.1+side*2+i*4.18))**8;
         if(a<.03)continue;
-        const u=i===0?220:i<5?32+46*(i-1):6;
-        const v=i===0?230:i<5?260:49+(i-5)*55;
+        const u=i===0?210:i===1?21:i<6?25+45*(i-2):8;
+        const v=i===0?222:i===1?23:i<6?256:67+(i-6)*55;
         ctx.save();ctx.translate(u,v);ctx.globalAlpha=a;
         ctx.scale(.5+a*.65,.5+a*.65);
         ctx.fillStyle='#fffcca';
@@ -160,7 +160,6 @@
     ctx.globalAlpha=.68+.26*sin(t*2);ctx.fillStyle=halo;ctx.fillRect(212,207,56,56);
     ctx.restore();
   }
-  const frames=Object.fromEntries(Object.keys(TANKS).map(id=>[id,craft.frame(id,TANK_VIEW)]));
 
   // 岩石轮廓用每张底图的原始像素坐标，草根和沙面使用鱼缸逻辑坐标。
   // 拱门的内外轮廓连成一条路径，鱼可以从中间的水域穿过。
@@ -227,7 +226,7 @@
   let scene=scenes.find(item=>item.id===choice) || scenes[1];
   // 首屏只等当前场景底图；另外两处在空闲时再取，切换场景时立即补载。
   const sceneReady=loadScene(scene);
-  const ready=Promise.all([sprites.ready, sceneReady]).then(()=>{
+  const ready=Promise.all([sprites.ready, sceneReady, craft.ready]).then(()=>{
     const later=()=>{ for(const item of scenes) loadScene(item); };
     if(typeof requestIdleCallback==='function') requestIdleCallback(later,{timeout:1500});
     else setTimeout(later,500);
@@ -704,40 +703,20 @@
     },
     drawTank(ctx,t,light,style) {
       if(style.id==='classic'){
-        ctx.drawImage(frames.classic,0,0,480,270);
+        ctx.drawImage(craft.frame('classic'),0,0,480,270);
         return;
       }
       ctx.save();
-      const ratio=ctx.canvas.width/480;
-      for(const side of [0,1]){
-        const edge=side?466:10;
-        ctx.globalAlpha=.56;
-        ctx.drawImage(ctx.canvas,(edge+(side?-2:2))*ratio,26*ratio,3*ratio,224*ratio,edge,26,4,224);
-      }
       ctx.globalAlpha=1-light.night*.65;
       const reflection=ctx.createLinearGradient(26,26,56,143);
       reflection.addColorStop(0,'#e2ffff26');reflection.addColorStop(1,'#deffff00');
       ctx.fillStyle=reflection;
       ctx.fill(new Path2D('M59 26H91L15 148H10V106Z M100 26H107L35 141H28Z'));
-      ctx.fillStyle='#c4ffff91';
-      ctx.fillRect(10,26,460,.8);
-      ctx.fillRect(11,27,.7,217);ctx.fillRect(468,27,.7,217);
       ctx.restore();
-      ctx.drawImage(frames[style.id],0,0,480,270);
+      ctx.drawImage(craft.frame(style.id),0,0,480,270);
       if(style.id==='royal') royalLight(ctx,t);
-      for(const side of [0,1]){
-        ctx.save();ctx.translate(side?480:0,0);if(side)ctx.scale(-1,1);
-        const gleam=ctx.createLinearGradient(0,244,18,263);
-        const center=.45+.22*sin(t*.75+side);
-        gleam.addColorStop(0,'#50301800');
-        gleam.addColorStop(center,light.night>.5?'#91ceff70':'#fff1aeaa');
-        gleam.addColorStop(1,'#84532800');
-        ctx.fillStyle=gleam;
-        ctx.fill(new Path2D('M0 243H8V251H26L17 258H10V269H2L0 267Z'));
-        ctx.restore();
-      }
     },
-    tankLayer(style){return frames[style.id];},
+    tankLayer(style){return craft.frame(style.id);},
     drawPreview(ctx,id,x,y,w,h){
       ctx.save();
       ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
@@ -745,7 +724,7 @@
       if(id==='classic') fillView(ctx);
       drawSeascape(ctx);
       ctx.restore();
-      ctx.drawImage(frames[id],x,y,w,h);
+      ctx.drawImage(craft.frame(id),x,y,w,h);
     }
   };
 })();

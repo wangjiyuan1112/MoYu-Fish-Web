@@ -141,7 +141,12 @@ let huntRollAcc = 0;            // 掠食判定节拍
 const huntStats = { started: 0, eaten: 0, births: 0, breedingStarted: 0, joyStarted: 0 };
 
 let pellets = [];
-const wallet = { x: 24, get y() { return state.tank === 'classic' ? 21.5 : 13.5; }, flightTime: 0.62 };
+const wallet = {
+  // 给左上角的花枝、弯月、铆钉和金翼留出位置，金币飞入的终点随之移动。
+  get x() { return ['sakura','star','brass','royal'].includes(state.tank) ? 78 : 24; },
+  get y() { return state.tank === 'classic' ? 21.5 : 13.5; },
+  flightTime: 0.62
+};
 let fxCoins = [];
 let particles = [];
 let floats = [];
@@ -1021,9 +1026,14 @@ function putFood(x, y) {
 // ------------------------------------------------------------------
 // 自动喂食器：仅界面开着（可见）时计时，每 30 分钟自动撒一次鱼食
 // ------------------------------------------------------------------
-function feederPos() {
+function feederPos(id=state.tank) {
   // 挂在玻璃口右上方的缸壁内侧
-  return { x: TANK_VIEW.x + TANK_VIEW.w - 58, y: TANK_VIEW.y + 3 };
+  const inset = id!=='classic';
+  return { x: TANK_VIEW.x + TANK_VIEW.w - (inset?88:58), y: TANK_VIEW.y + (inset?9:3) };
+}
+
+function aeratorPos(id=state.tank) {
+  return {x:id==='classic'?201:115, y:id==='brass'?35:28};
 }
 
 function autoFeedNow() {
@@ -2611,15 +2621,15 @@ function drawScene() {
   shrimp.draw(ctx, WORLD.shrimpFloor, t, WORLD.drawShrimp, CREATURE_SCALE);
   drawFeeder();
   if (state.aerator) {
-    const pumpX=wide?201:state.tank==='royal'?44:16;
-    ctx.drawImage(SP.EXTRA.aerator,pumpX,28,21,14);
+    const {x:pumpX,y:pumpY}=aeratorPos();
+    ctx.drawImage(SP.EXTRA.aerator,pumpX,pumpY,21,14);
     ctx.save();ctx.globalAlpha=.77+.22*Math.sin(t*2);
-    craft.box(ctx,pumpX+15,31,2.7,2.7,1.3,'#8dffcd');ctx.restore();
+    craft.box(ctx,pumpX+15,pumpY+3,2.7,2.7,1.3,'#8dffcd');ctx.restore();
     ctx.save();
     for (let i=0;i<3;i++) {
       const phase=(t*.55+i/3)%1;
       ctx.globalAlpha=.8*Math.sin(phase*Math.PI);
-      ctx.drawImage(ICONS.bubble,pumpX+8+1.6*Math.sin(phase*6+i),61-21*phase,5,5);
+      ctx.drawImage(ICONS.bubble,pumpX+8+1.6*Math.sin(phase*6+i),pumpY+33-21*phase,5,5);
     }
     ctx.restore();
   }
@@ -2654,16 +2664,17 @@ function glassButton(id,x,y,w=24) {
 
 function drawResources() {
   const cy=wallet.y, coins=fmtNum(state.coins), food=state.food+'/'+state.foodMax;
+  const left=wallet.x-14;
   ctx.font='bold 12px "Microsoft YaHei",sans-serif';
   ctx.textBaseline='middle';
   ctx.fillStyle='#574333';
   // 余额和库存变长时让胶囊、商店和热区一起向右延伸。
-  const divider=40+Math.min(56,Math.max(15,Math.ceil(ctx.measureText(coins).width)));
+  const divider=left+30+Math.min(56,Math.max(15,Math.ceil(ctx.measureText(coins).width)));
   const end=divider+31+Math.min(42,Math.max(29,Math.ceil(ctx.measureText(food).width)));
-  craft.glass(ctx,10,cy-12,end-10,24,false);
+  craft.glass(ctx,left,cy-12,end-left,24,false);
   const d=15+ui.coinPulse*(2+3*Math.cos((1-ui.coinPulse)*12));
   drawCoin(wallet.x-d/2,cy-d/2,d);
-  ctx.fillText(coins,35,cy+.5,56);
+  ctx.fillText(coins,left+25,cy+.5,56);
   ctx.fillStyle='#ae855b70';
   ctx.fillRect(divider,cy-6,.6,12);
   ctx.drawImage(craft.food,divider+5,cy-7,16,14);
@@ -2674,9 +2685,10 @@ function drawResources() {
   craft.icon(ctx,'shop',end+15.5,cy,36);
   if(visit){
     const reward=['吐币翻倍',visit.paid?'已领取':'点海豚','已记录',visit.paid?'珍珠入藏':'等待开贝','顺流游动','夜光轨迹'][visit.id];
-    craft.glass(ctx,230,cy-12,108,24,false);
-    craft.fishSeal(ctx,243,cy,.77,'#246164');
-    txt(reward+' · '+Math.ceil(visit.duration-visit.age)+'秒',291,cy,{size:11,baseline:'middle',align:'center',color:'#46331d',shadow:false});
+    const banner=Math.max(230,end+32);
+    craft.glass(ctx,banner,cy-12,108,24,false);
+    craft.fishSeal(ctx,banner+13,cy,.77,'#246164');
+    txt(reward+' · '+Math.ceil(visit.duration-visit.age)+'秒',banner+61,cy,{size:11,baseline:'middle',align:'center',color:'#46331d',shadow:false});
   }
 }
 
@@ -3775,10 +3787,11 @@ function onPointerDown(e) {
   // 资源胶囊盖住了一小段水面，点击数字不应消耗鱼食。
   const shop=ui.hot.find(h=>h.id==='hud:shop');
   if (shop && p.x<shop.x && p.y>=shop.y && p.y<shop.y+shop.h) return;
-  // 点在缸体（顶梁 / 立柱 / 底柜）上：不投喂；之后「换缸」交互也从这里接管
+  // 缸体和伸进水面的装饰不接收投喂，星盘等镂空处仍可互动。
   if (
     p.x < TANK_VIEW.x || p.x >= TANK_VIEW.x + TANK_VIEW.w ||
-    p.y < TANK_VIEW.y || p.y >= TANK_VIEW.y + TANK_VIEW.h
+    p.y < TANK_VIEW.y || p.y >= TANK_VIEW.y + TANK_VIEW.h ||
+    craft.frameCovers(state.tank,p.x,p.y)
   ) return;
 
   // 第一下落在空水中时，即使鱼恰好游来，也按敲玻璃处理第二下。
