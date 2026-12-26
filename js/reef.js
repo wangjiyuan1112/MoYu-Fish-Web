@@ -258,9 +258,9 @@
   }
   // 各场景的光源、入射角和透光率与岩壁开口相配。
   const optics={
-    A:{source:86, spread:123, slope:.69, intensity:.56, tint:[255,236,164], reach:183},
-    C:{source:216,spread:100, slope:.54, intensity:.52, tint:[255,239,192], reach:169},
-    D:{source:202,spread:95, slope:.59, intensity:.49, tint:[255,237,179], reach:180}
+    A:{source:86, spread:123, slope:.69, intensity:.56, tint:[255,236,164], reach:183, height:62, brightness:106},
+    C:{source:216,spread:100, slope:.54, intensity:.52, tint:[255,239,192], reach:169, height:46, brightness:101},
+    D:{source:202,spread:95, slope:.59, intensity:.49, tint:[255,237,179], reach:180, height:46, brightness:86}
   };
   // 鱼背、浮游物和远处鱼群沿同一光轴受光，游到礁石旁逐渐变冷。
   function sunlightAt(u,v,t) {
@@ -315,10 +315,108 @@
   }
   const clamp=sprites.clamp;
   const rand=n=>{const r=Math.sin(n*12.9898+78.233)*43758.5453;return r-Math.floor(r);};
-  const glints=Array.from({length:135},(_,i)=>({
-    a:rand(i)*488-5, b:Math.pow(rand(i+201),1.8), phase:6.28*rand(i+300),
-    length:5+rand(i+555)*23
-  }));
+  // 双线性取样，首尾相接。波纹图与各层噪声的边长都是 2 的幂。
+  function waveAt(field,size,u,v){
+    const x0=Math.floor(u), y0=Math.floor(v), mask=size-1;
+    const a=(y0&mask)*size, b=((y0+1)&mask)*size;
+    const l=x0&mask, r=(x0+1)&mask, dx=u-x0;
+    const near=field[a+l]*(1-dx)+field[a+r]*dx;
+    const far=field[b+l]*(1-dx)+field[b+r]*dx;
+    return near+(far-near)*(v-y0);
+  }
+  // 把大浪和细纹烘进同一张可平铺的波纹图，只在首次绘制时生成。
+  const waveSize=512;
+  function waveMap(){
+    const field=new Float32Array(waveSize*waveSize);
+    for(let n=8;n<=256;n*=2){
+      const grid=Float32Array.from({length:n*n},(_,i)=>rand(i+n*79)*2-1);
+      const step=n/waveSize, strength=8/n;
+      for(let row=0;row<waveSize;row++){
+        for(let col=0;col<waveSize;col++){
+          field[row*waveSize+col]+=waveAt(grid,n,col*step,row*step)*strength;
+        }
+      }
+    }
+    for(let i=0;i<field.length;i++){
+      const phase=(8*Math.floor(i/waveSize)+2*(i%waveSize))*2*Math.PI/waveSize;
+      field[i]=sin(phase+3.2*field[i])*.72+.56*field[i];
+    }
+    return field;
+  }
+  // 近处用整片蓝绿反光，亮面收成窄而不规则的金白色折线。
+  function reflectionPalette() {
+    const stops=[
+      [0,7,88,119],[69,10,122,145],[84,18,137,151],[115,22,145,157],
+      [117,50,168,166],[143,64,173,172],[146,122,198,187],
+      [164,164,211,184],[165,255,226,155],[171,255,239,187],[173,255,254,236],[255,255,255,249]
+    ];
+    const table=new Uint8ClampedArray(256*3);
+    for(let i=1;i<stops.length;i++){
+      const a=stops[i-1],b=stops[i];
+      for(let j=a[0];j<=b[0];j++){
+        const f=(j-a[0])/(b[0]-a[0]);
+        for(let k=0;k<3;k++)table[3*j+k]=a[k+1]+(b[k+1]-a[k+1])*f;
+      }
+    }
+    return table;
+  }
+  const reflectionColors=reflectionPalette();
+  // 入夜后，波峰从金色过渡到冷蓝月光。时刻变化时只需更新色表。
+  const moonlitColors=new Uint8ClampedArray(reflectionColors.length);
+  let waves,surface;
+  function updateSurface(t,night,lowPower){
+    const {source,spread,height,brightness}=optics[scene.id];
+    const cols=w*(lowPower?1:1.25), rows=height*(lowPower?1.5:2.5);
+    if(surface?.scene===scene && surface.time===t && surface.night===night && surface.frame.width===cols)return;
+    waves??=waveMap();
+    if(!surface || surface.frame.width!==cols || surface.frame.height!==rows){
+      const pen=sprites.newCanvas(cols,rows).getContext('2d');
+      surface={pen,frame:pen.createImageData(cols,rows),light:new Float32Array(cols)};
+    }
+    const {pen,frame,light}=surface;
+    const pixels=frame.data, colors=night?moonlitColors:reflectionColors;
+    if(night && night!==surface.night){
+      for(let i=0;i<colors.length;i+=3){
+        colors[i]=reflectionColors[i]*(1-.48*night);
+        colors[i+1]=reflectionColors[i+1]*(1-.13*night);
+        colors[i+2]=reflectionColors[i+2]+night*24;
+      }
+    }
+    const sun=source+5*swell(41,t*.5), step=w/cols;
+    for(let i=0;i<cols;i++){
+      const offset=(x+i*step-sun)/spread;
+      light[i]=59/(1+offset*offset);
+    }
+    // 从水下仰视，画面顶端最近。越接近远端，同样的像素跨度覆盖越大一片水面。
+    for(let j=0;j<rows;j++){
+      const d=j/rows, scale=1/(1-.72*d);
+      const v=d*height*4.05*scale;
+      const fade=clamp((1-d)*2.1,0,1);
+      const alpha=255*fade*fade*(3-2*fade);
+      const base=brightness-30*d;
+      for(let i=0;i<cols;i++){
+        const u=(i-cols*.5)*step*scale;
+        // 斜向交错的两股波随游戏时间漂移，长波带动细波一起起伏。
+        const crest=waveAt(waves,waveSize,u*.86-t*10,v*.82+t*12+.36*u);
+        const cross=waveAt(waves,waveSize,1.24*u+t*8+103,v*1.67-t*7-.96*u+crest*12);
+        const value=base+light[i]+crest*41+cross*37;
+        const k=3*clamp(value|0,0,255),p=(j*cols+i)*4;
+        pixels[p]=colors[k];pixels[p+1]=colors[k+1];pixels[p+2]=colors[k+2];pixels[p+3]=alpha;
+      }
+    }
+    pen.putImageData(frame,0,0);
+    surface.time=t;
+    surface.scene=scene;
+    surface.night=night;
+  }
+  function drawSeascape(ctx){
+    if(scene.picture.naturalWidth) ctx.drawImage(scene.picture,x,y,w,h);
+    if(surface?.scene!==scene)return;
+    ctx.save();
+    ctx.clip(scene.openWater,'evenodd');
+    ctx.drawImage(surface.pen.canvas,x,y,w,optics[scene.id].height);
+    ctx.restore();
+  }
   // 远处的剪影不进入生物列表。小群沿不同水流横渡，头鱼先升降，后排依次跟随。
   const minnow = new Path2D('M-.32 0Q-.08 -.24 .22 -.13L.49 0Q.16 .2 -.11 .11Z');
   const fork = new Path2D('M-.24 0L-.54 -.18 -.49 0 -.54 .18Z');
@@ -422,11 +520,10 @@
     ctx.save();
     ctx.clip(scene.openWater,'evenodd');
     ctx.globalCompositeOperation='screen';
-    const halo=ctx.createRadialGradient(sun,y,1,sun,y,spread*1.8);
-    halo.addColorStop(0,color(.38));halo.addColorStop(.66,color(.08));halo.addColorStop(1,color(0));
+    const ambient=ctx.createLinearGradient(0,y,0,y+reach);
+    ambient.addColorStop(0,color(.2));ambient.addColorStop(.42,color(.045));ambient.addColorStop(1,color(0));
     ctx.globalAlpha=strength;
-    ctx.fillStyle=halo;ctx.fillRect(x,y,w,h);
-
+    ctx.fillStyle=ambient;ctx.fillRect(x,y,w,reach);
     // 相邻水面碎光折射出不同长度的光束，越深越淡。
     const ray=ctx.createLinearGradient(0,y,0,y+reach);
     ray.addColorStop(0,color(.92));ray.addColorStop(.27,color(.51));
@@ -444,22 +541,6 @@
       ctx.beginPath();ctx.moveTo(a,y);ctx.lineTo(a+width,y);
       ctx.lineTo(tail+width*1.74,y+reach);ctx.lineTo(tail,y+reach*.95);
       ctx.fill();
-    }
-    for(const {a,b,phase,length} of glints){
-      const u=a+5*swell(a+t,t*.77);
-      const falloff=Math.max(0,1-Math.abs(u-sun)/spread);
-      if(scene.id==='D'&&(u<130||u>352))continue;
-      const shimmer=.5+.5*sin(t*1.66+phase+.02*u);
-      const v=y+1+b*41+2.4*sin(phase+t*.8);
-      const r=length*(.46+.62*shimmer);
-      const rise=(.4+shimmer*1.8)*(1-.64*b);
-      const tilt=(scene.id==='A'?.18:-.13)+sin(phase+t*.57)*.15;
-      ctx.globalAlpha=strength*(.14+.64*falloff)*(1-b*.92)*(.35+.64*shimmer);
-      ctx.fillStyle=color(1);
-      ctx.beginPath();ctx.moveTo(u-r,v-r*tilt);
-      ctx.lineTo(u-r*.22,v-rise);ctx.lineTo(u+r*.31,v+r*.31*tilt-rise*.72);
-      ctx.lineTo(u+r,v+r*tilt);ctx.lineTo(u+r*.09,v+rise*.36);
-      ctx.lineTo(u-r*.24,v+rise*.84);ctx.fill();
     }
     ctx.restore();
   }
@@ -573,7 +654,8 @@
       const evening=hour>12 ? light.dusk : 0;
       ctx.save();
       if(wide) fillView(ctx);
-      if(scene.picture.naturalWidth) ctx.drawImage(scene.picture,x,y,w,h);
+      updateSurface(t,night,lowPower);
+      drawSeascape(ctx);
       ctx.fillStyle='rgba(245,127,49,'+evening*.24+')';
       ctx.fillRect(x,y,w,h);
       ctx.fillStyle='rgba(3,19,59,'+night*.59+')';
@@ -630,12 +712,12 @@
     },
     tankLayer(style){return frames[style.id];},
     drawPreview(ctx,id,x,y,w,h){
-      if(scene.picture.naturalWidth){
-        if(id==='classic'){
-          const sw=scene.picture.width*480/(zoom*TANK_VIEW.w);
-          ctx.drawImage(scene.picture,(scene.picture.width-sw)/2,0,sw,scene.picture.height,x,y,w,h);
-        }else ctx.drawImage(scene.picture,x,y,w,h);
-      }
+      ctx.save();
+      ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+      ctx.translate(x,y);ctx.scale(w/480,h/270);
+      if(id==='classic') fillView(ctx);
+      drawSeascape(ctx);
+      ctx.restore();
       ctx.drawImage(frames[id],x,y,w,h);
     }
   };
