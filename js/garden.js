@@ -67,17 +67,22 @@
       DECOR[id]=img;
     }
   }
+  // 商店和缸内共用带挂扣的完整立绘。首次解码后再显示机身和出泡效果。
+  async function loadDevices() {
+    const devices = new Image();
+    devices.src = 'devices.webp' + atlasVersion;
+    await devices.decode();
+    for (const [id,x] of [['aerator',64],['feeder',484]]) {
+      const sprite = EXTRA[id] = newCanvas(164,200);
+      const pen = sprite.getContext('2d');
+      pen.imageSmoothingQuality = 'high';
+      pen.drawImage(devices,x,16,328,400,0,0,sprite.width,sprite.height);
+    }
+  }
   // 造景图集较大，等开局鱼群就绪后再下载，避免挡住首屏。
   const decorReady = (window.AQSprites.playReady || Promise.resolve()).then(() =>
-    Promise.all([loadDecor('decor.webp',regions),loadDecor('voyage.webp',voyage)])
+    Promise.all([loadDevices(),loadDecor('decor.webp',regions),loadDecor('voyage.webp',voyage)])
   );
-  EXTRA.aerator=make(30,20,({box,oval,stroke})=>{
-    box(0,2,30,17,5,'#123748');box(1,2,28,14,4,'#489598');
-    box(2,1,26,12,4,'#bce7dc');box(4,3,15,8,3,'#174e62');
-    for(const x of [7,11,15])stroke('#6cc8bf',1.2,'M'+x+' 5v4');
-    oval(23,7,3.5,3.5,'#256074');oval(23,7,2,2,'#ffcf66');
-    box(11,15,8,5,1,'#d6994a');box(11,15,8,2,1,'#ffe3a0');
-  },4);
   EXTRA.chest=make(28,22,({box,fill,stroke,oval})=>{
     box(1,1,26,20,4,'#452d2b');box(2,2,24,17,3,'#a24e2e');
     fill('#d88241','M2 8V6Q2 2 7 2H21Q26 2 26 7L19 5 11 6Z');
@@ -87,17 +92,6 @@
     fill('#fff0ad','M14 6L19 11 14 17 9 11Z');
     fill('#236563','M14 8L17 11 14 15 11 11Z');
     oval(13,10.5,1,.8,'#9ff7cb');
-  },4);
-  EXTRA.feeder=make(24,18,({box,oval,fill,stroke})=>{
-    box(9,0,6,18,1,'#443128');box(10,1,4,16,1,'#b88648');
-    box(.6,2,22.8,13.8,4,'#523927');box(1,2,22,13,4,'#d49a4b');
-    box(2,2.5,20,11,3,'#ffe09b');box(3,4,18,8.5,2,'#153e42');
-    fill('#286468','M4 5H19L13 7 4 9Z');
-    stroke('#fff3c6',.65,'M4 2.8H19M4 13H20');
-    for(let i=0;i<3;i++){
-      oval(6+3*i,9,1.28,1.28,'#eb9544');oval(5.7+3*i,8.6,.75,.6,'#ffedac');
-    }
-    oval(17,7,2,2,'#bf9858');oval(17,7,1.5,1.5,'#68ebc8');oval(16.6,6.5,.7,.55,'#fffce4');
   },4);
   ICONS.pellet=make(7,7,({oval})=>{oval(3,3,3,3,'#ac532a');oval(3,2,2,1.6,'#ffe180');});
   ICONS.heart=make(12,12,({fill,stroke})=>{

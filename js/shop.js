@@ -177,7 +177,11 @@ function drawDeviceCard(y,pump) {
   const owned=pump?state.aerator:state.autoFeeder;
   const price=pump?AERATOR_PRICE:FEEDER_PRICE;
   cardFrame(x,y,w,76,ui.hover===id);
-  ctx.drawImage(pump?SP.EXTRA.aerator:FEEDER_SPR,x+14,y+19,52,38);
+  const sprite=pump?SP.EXTRA.aerator:SP.EXTRA.feeder;
+  if(sprite){
+    const width=60*sprite.width/sprite.height;
+    ctx.drawImage(sprite,x+40-width/2,y+8,width,60);
+  }
   txt(pump?'打氧机':'自动喂食器',x+82,y+10,{color:'#ffe3a0',size:15});
   if(owned) txt('运行中',x+w-16,y+12,{align:'right',color:'#9ff0b9'});
   else drawPrice(x+w-52,y+12,price,state.coins>=price);

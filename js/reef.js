@@ -77,18 +77,25 @@
     ctx.scale(.72,.72);
     ctx.lineCap='round';
     ctx.lineWidth=.94;
-    for(let i=0;i<7;i++){
-      const u=i*4-11;
-      const bend=3*Math.sin(gait+i*1.7);
-      ctx.beginPath(); ctx.moveTo(u,-10);
-      ctx.lineTo(u+u*.32+bend,-7); ctx.lineTo(u*1.6+bend,1);
-      ctx.strokeStyle=i%2?'#d79e6c':'#f4dcac'; ctx.stroke();
-    }
     ctx.translate(0,Math.sin(gait)*.75);
     ctx.rotate(.033*Math.sin(t*2.8)+(nibble?.15+.075*Math.sin(gait):0));
     ctx.scale(1+.018*Math.sin(t*3),1-.023*Math.sin(t*3));
-    // 触须和步足分开运动，虾身跟着啄食角度转动。
-    ctx.drawImage(sprites.shrimp,-39,-27,61,22);
+    // 新原画自带七只步足。以膝部为轴分组交替迈步，不重复叠加线条。
+    const body=sprites.shrimp;
+    ctx.save();
+    ctx.translate(-39,-27);
+    ctx.scale(.18,.18);
+    ctx.drawImage(body,0,0,340,91,0,0,340,91);
+    ctx.drawImage(body,0,91,85,59,0,91,85,59);
+    const joints=[85,196,243,275,340];
+    for(let i=0;i<joints.length-1;i++){
+      const at=joints[i],w=joints[i+1]-at,step=gait+i*2.3;
+      ctx.save();
+      ctx.transform(1,0,.21*Math.sin(step),1-.11*Math.max(0,Math.cos(step)),0,90);
+      ctx.drawImage(body,at,90,w,60,at,0,w,60);
+      ctx.restore();
+    }
+    ctx.restore();
     ctx.strokeStyle='#ffebcd';
     for(let i=0;i<3;i++){
       ctx.beginPath();ctx.moveTo(17,-23);

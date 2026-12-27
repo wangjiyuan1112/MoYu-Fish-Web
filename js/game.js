@@ -1027,20 +1027,20 @@ function putFood(x, y) {
 // 自动喂食器：仅界面开着（可见）时计时，每 30 分钟自动撒一次鱼食
 // ------------------------------------------------------------------
 function feederPos(id=state.tank) {
-  // 挂在玻璃口右上方的缸壁内侧
+  // 逻辑坐标只计机身，挂扣上探到细金边或主题缸的横梁。
   const inset = id!=='classic';
-  return { x: TANK_VIEW.x + TANK_VIEW.w - (inset?88:58), y: TANK_VIEW.y + (inset?9:3) };
+  const x=TANK_VIEW.x+TANK_VIEW.w-(inset?88:58), y=inset?TANK_VIEW.y+10:12;
+  return {x,y,dropX:x+10,dropY:y+18};
 }
 
 function aeratorPos(id=state.tank) {
-  return {x:id==='classic'?201:115, y:id==='brass'?35:28};
+  if (id==='classic') return {x:201,y:13};
+  return {x:115,y:TANK_VIEW.y+(id==='brass'?14:11)};
 }
 
 function autoFeedNow() {
   state.feederTimer = AUTO_FEED_INTERVAL;
-  const fp = feederPos();
-  const dropX = fp.x + 10;
-  const dropY = fp.y + 18;
+  const {dropX,dropY} = feederPos();
   // 为不同的鱼分别投食，预留目标，避免附近的饱鱼吃掉一整批。
   const queue = state.fish.filter(f => !f.dead).sort((a,b)=>b.sinceFed-a.sinceFed ||
     Number(lastAutoFeed.has(a.uid))-Number(lastAutoFeed.has(b.uid)));
@@ -1490,14 +1490,15 @@ function drawTurtle() {
 // ------------------------------------------------------------------
 const CHEST_SPR = SP.EXTRA.chest;
 const CHEST_DRAW_W = 28, CHEST_DRAW_H = 22;
-const FEEDER_SPR = SP.EXTRA.feeder;
-const FEEDER_DRAW_W = 24, FEEDER_DRAW_H = 18;
 
 function drawFeeder() {
-  if (!state || !state.autoFeeder) return;
-  const fp = feederPos();
-  const x = Math.round(fp.x), y = Math.round(fp.y);
-  ctx.drawImage(FEEDER_SPR, x, y, FEEDER_DRAW_W, FEEDER_DRAW_H);
+  if (!state?.autoFeeder || !SP.EXTRA.feeder) return;
+  const {dropX,dropY} = feederPos();
+  // 原画的方形出粮口略偏左，按自动投食的落点定位。
+  ctx.save();
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(SP.EXTRA.feeder,dropX-11.4,dropY-28.6,24.6,30);
+  ctx.restore();
 }
 
 // 同一股气流中，细泡跟水走得更远，大泡较早浮起。固定各泡的差异，避免逐帧随机闪动。
@@ -1514,6 +1515,7 @@ const airJet = Array.from({length:48}, (_,i) => {
 
 function drawAerator(pen, time, styleId, eco) {
   const {x,y} = aeratorPos(styleId);
+  const nozzleX=x+10.5, nozzleY=y+14;
   const cycle = time % 5.6;
   const pulse = Math.sin(Math.PI*Math.min(cycle/1.15,1));
   pen.save();
@@ -1525,17 +1527,19 @@ function drawAerator(pen, time, styleId, eco) {
       // 喷口射流的速度迅速衰减，浮力带着微泡从两侧回升。
       const travel = b.depth * (1 - Math.exp(-age/.24));
       const drift = 1.8*Math.sin(b.phase + age*6) + 2.5*Math.sin(time*2.1);
-      const px = x + 10.5 + travel*(.21 + b.spread*(.12 + .32*u)) + drift*Math.min(1,age*3);
-      const py = y + 14 + travel - (b.depth + 13)*u;
+      const px = nozzleX + travel*(.21 + b.spread*(.12 + .32*u)) + drift*Math.min(1,age*3);
+      const py = nozzleY + travel - (b.depth + 13)*u;
       const size = b.size*(.72 + .38*Math.min(1,age*3));
       pen.globalAlpha = .92*Math.min(1,age*16,(1-u)*4);
       pen.drawImage(ICONS.air,px-size/2,py-size/2,size,size);
     }
   }
   pen.globalAlpha = 1;
-  pen.drawImage(SP.EXTRA.aerator,x,y,21,14);
-  pen.globalAlpha = .55 + .12*Math.sin(time*2) + .33*pulse;
-  craft.box(pen,x+15,y+3,2.7,2.7,1.3,'#8dffcd');
+  // 喷口与气流共用坐标，喷气时提亮原画中的琥珀色指示灯。
+  pen.imageSmoothingQuality='high';
+  pen.drawImage(SP.EXTRA.aerator,nozzleX-10.3,nozzleY-25.75,22.14,27);
+  pen.globalAlpha = .14 + .1*Math.sin(time*2) + .5*pulse;
+  craft.box(pen,x+13.8,y+1.6,2.5,2.5,1.25,'#fff6aa');
   pen.restore();
 }
 
@@ -2660,7 +2664,7 @@ function drawScene() {
   flushStatuses();
   shrimp.draw(ctx, WORLD.shrimpFloor, t, WORLD.drawShrimp, CREATURE_SCALE);
   drawFeeder();
-  if (state.aerator) drawAerator(ctx,t,state.tank,lowPower || idleEffects);
+  if (state.aerator && SP.EXTRA.aerator) drawAerator(ctx,t,state.tank,lowPower || idleEffects);
   WORLD.drawLighting(ctx, light, t);
   drawNightGlow(decorLight.night);
   drawOcean(true);

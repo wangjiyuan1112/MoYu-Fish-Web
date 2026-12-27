@@ -173,7 +173,10 @@ window.AQMobileShop = (() => {
       for (const pump of [false,true]) {
         const node=card(pump?'device:aerator':'device:feeder',pump?'打氧机':'自动喂食器');
         node.classList.add('device');
-        artwork(node,c=>paint(c,pump?SP.EXTRA.aerator:FEEDER_SPR,52,38));
+        artwork(node,c=>{
+          const sprite=pump?SP.EXTRA.aerator:SP.EXTRA.feeder;
+          if(sprite)paint(c,sprite,sprite.width,sprite.height);
+        });
         if (pump?state.aerator:state.autoFeeder) hint(node,'运行中');
         else price(node,pump?AERATOR_PRICE:FEEDER_PRICE);
         hint(node,pump?'普通双亲的常规鱼苗史诗率从 15% 提至 18%。美人鱼仍为 1%。':'每 30 分钟投 6 粒，每鱼每轮最多 1 点经验。页面隐藏时暂停。');

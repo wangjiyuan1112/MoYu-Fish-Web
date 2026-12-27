@@ -2,6 +2,7 @@
 // 长鳍锦鲤。原画横向 720×288，鱼身、两侧胸鳍、背鳍和分叉长尾分别受力。
 (() => {
   const sprites=window.AQSprites, {newCanvas,clamp}=sprites;
+  const atlasVersion=new URL(document.currentScript.src).search;
   const fish=sprites.FISH.koi, {sin,cos,PI}=Math, tau=2*PI;
   const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
   const image=new Image(), width=220, height=138;
@@ -41,10 +42,10 @@
 
   // 按原画取样的横截面 [横坐标、背、腹、半厚度]。尾柄向尾尖逐渐收成薄膜。
   const sections=[
-    [0,141,141,0],[195,141,141,0],[238,129,153,9],[270,121,162,16],
-    [310,118,166,18],[350,110,169,22],[400,101,172,26],[452,92,179,34],
-    [512,82,184,42],[552,82,185,44],[590,90,180,42],[630,104,175,34],
-    [662,118,171,24],[687,133,165,14],[704,145,156,7],[711,151,151,0],[720,151,151,0]
+    [0,134,134,0],[195,134,134,0],[238,127,154,9],[270,124,159,16],
+    [310,123,163,18],[350,109,170,22],[400,94,171,26],[452,83,178,34],
+    [512,80,184,42],[552,82,186,44],[590,89,181,42],[630,101,175,34],
+    [670,120,169,24],[690,133,165,15],[706,145,157,8],[712,150,150,0],[720,150,150,0]
   ];
   const ribs=[];
   for(let i=1;i<sections.length;i++){
@@ -55,11 +56,12 @@
   ribs.push(sections.at(-1));
   const pivot=ribs.findIndex(r=>r[0]>=360);
 
-  const shoulder=ribs.findIndex(r=>r[0]>=566);
+  const shoulder=ribs.findIndex(r=>r[0]>=580);
   // 胸鳍纹理沿鳍条采样，宽度从鳃后向外展开再收成尖端。左右鳍共用肩部的局部坐标，
   // 不随腹部的纵切面弯折。迎面转弯时可看见两侧鳍掌，后缘比前缘慢半拍。
-  const rays=[[561,164,173],[541,160,212],[518,157,240],[495,160,252],
-    [473,178,250],[444,194,239],[416,206,241],[390,224,243],[360,239,248],[327,249,254],[300,255,256]];
+  const rays=[[582,164,169],[558,160,209],[533,154,240],[508,149,258],
+    [483,167,264],[458,185,270],[432,188,280],[407,192,279],[380,207,273],
+    [354,231,269],[328,240,267],[301,245,266],[279,266,269]];
   function pectorals(source,p,origin,beat,roll,fold){
     for(const flank of [-1,1]){
       let prev;
@@ -67,12 +69,12 @@
         const [u,lo,hi]=rays[i],row=[];
         const r=i/(rays.length-1),stroke=beat*2-1.9*r;
         const sweep=.48+.19*cos(stroke)+.26*fold;
-        const length=186*r;
+        const length=220*r;
         for(let j=0;j<=6;j++){
           const f=j/6, edge=(hi-lo)*(f-.5);
           const reach=-length*cos(sweep)+edge*.19;
-          const out=flank*(29+length*sin(sweep)-edge*.22);
-          const y=23+r*(62+17*sin(stroke-.6))+edge*.84;
+          const out=flank*(28+length*sin(sweep)-edge*.22);
+          const y=22+(lo+(hi-lo)*f-167)*.78+r*17*sin(stroke-.6);
           const radial=y*sin(roll)+out*cos(roll);
           const z=p.z-origin.z+p.dz*reach+p.dx*radial;
           const scale=raster.w/(820*(1-z/1750));
@@ -141,7 +143,9 @@
       const tail=smooth((278-u)/235);
       function fin(sign){
         const row=[],base=sign<0?top:bottom;
-        const edge=sign<0?0:u>=380 && u<580?bottom:u>=270 && u<380?223:288;
+        // 背鳍收在鳃盖前，避免迎面游来时把半透明的轮廓投到额头上。
+        const edge=sign<0 ? (u>=564 ? top : 0) :
+          u>=380 && u<580 ? bottom : u>=270 && u<380 ? 226 : 288;
         for(let j=0;j<=12;j++){
           const f=edge===base?0:j/12, v=base+(edge-base)*f;
           const free=f*f;
@@ -203,7 +207,7 @@
   fish.release=()=>{frames.clear();textures.clear();raster=null;};
   fish.trim=now=>{if((textures.size||frames.size)&&now-lastUse>30000)fish.release();};
   sprites.ready=Promise.all([sprites.ready,sprites.playReady.then(()=>{
-    image.src='koi.webp';
+    image.src='koi.webp'+atlasVersion;
     return image.decode();
   })]).then(()=>{fish.frames=fish.variant('橘白');});
 })();

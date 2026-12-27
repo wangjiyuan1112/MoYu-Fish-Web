@@ -11,24 +11,24 @@ window.AQSprites = (() => {
   // 图集边界 x0,y0,x1,y1，逻辑宽高，显示倍率。
   const art={
     koi:      [0,0,720,288,40,25,2.1],
-    clown:    [100,101,259,184,30,20,1.35],
-    blue:     [369,94,575,202,30,20,1.73],
-    yellow:   [685,84,859,201,28,22,1.84],
-    butterfly:[997,95,1146,202,24,26],
-    puffer:   [1258,104,1432,187,26,24],
-    puff:     [90,277,272,407,32,32],
-    angel:    [358,244,569,456,26,30],
-    seahorse: [709,268,820,438,20,26,1.22],
-    jelly:    [971,250,1124,452,20,26,1.26],
-    mandarin: [1249,284,1453,392,26,20,1.24],
-    parrot:   [44,488,285,607,32,24],
-    lantern:  [352,475,566,617,28,26],
-    ray:      [581,475,882,603,36,22,2.08],
-    lionfish: [955,464,1165,639,34,28,1.42],
-    eel:      [1209,504,1495,583,44,18,1.31],
-    sunfish:  [79,637,270,895,42,36,1.48],
-    mermaid:  [551,664,841,865,40,29],
-    turtle:   [893,712,1147,849,38,26,3]
+    clown:    [1536,324,1856,516,30,20,1.35],
+    blue:     [0,556,409,766,30,20,1.73],
+    yellow:   [732,324,1040,546,28,22,1.84],
+    butterfly:[440,324,726,528,24,26],
+    puffer:   [1524,556,1824,674,26,24],
+    puff:     [148,324,435,540,32,32],
+    angel:    [916,0,1217,292,26,30],
+    seahorse: [0,324,141,550,20,26,1.22],
+    jelly:    [1608,0,1837,288,20,26,1.26],
+    mandarin: [416,556,794,752,26,20,1.24],
+    parrot:   [1136,556,1517,746,32,24],
+    lantern:  [800,556,1131,758,28,26],
+    ray:      [0,772,547,962,36,22,2.08],
+    lionfish: [1224,0,1602,313,34,28,1.42],
+    eel:      [552,772,1038,886,44,18,1.31],
+    sunfish:  [644,0,909,313,42,36,1.48],
+    mermaid:  [1044,324,1530,551,40,29],
+    turtle:   [0,0,640,320,38,26,3]
   };
   const FISH={};
   for(const [id,[,,,,w,h,displayScale=1]] of Object.entries(art)){
@@ -85,7 +85,7 @@ window.AQSprites = (() => {
     }
   }
 
-  // 海龟以肩关节划水。坐标按图集中海龟原画的二倍像素标记。
+  // 海龟以肩关节划水。坐标沿用 508×274 的肩关节局部空间。
   // 对照野生绿海龟的下压、内扫、回收、上举与前伸 (PMC9622894)。
   // 局部坐标为前、下、向体外。肘先转向，鳍尖随后越过腹侧；末列控制鳍掌翻转。
   const strokeKeys=[
@@ -115,21 +115,18 @@ window.AQSprites = (() => {
   }
   function turtleCycle(atlas){
     const [x,y,right,bottom]=art.turtle;
-    function part(outline){
-      const c=newCanvas(508,274),p=c.getContext('2d');
-      p.clip(new Path2D(outline));
-      p.drawImage(atlas,x,y,right-x,bottom-y,0,0,508,274);
-      return c;
-    }
-    const body=part('M0 0H508V122L410 108Q328 154 274 157Q175 169 104 114L0 111Z');
-    const foot=part('M0 110L106 113Q128 128 161 139L109 210H0Z');
-    const fin=part('M235 268Q229 253 250 229L318 143Q340 102 356 112Q388 125 356 177L309 226Q260 270 235 268Z');
-    // 将原画的鳍纹沿长轴展开，后面沿弯曲的鳍骨逐段贴回。
-    const blade=newCanvas(198,86),ink=blade.getContext('2d');
-    ink.translate(23,43);ink.rotate(-2.245);ink.drawImage(fin,-347,-130);
-    const far=newCanvas(198,86),shade=far.getContext('2d');
+    // 甲壳、前鳍和后鳍是独立原画，抬鳍时腹面完整，远侧鳍由甲壳遮挡。
+    const tile=newCanvas(right-x,bottom-y);
+    tile.getContext('2d').drawImage(atlas,x,y,tile.width,tile.height,0,0,tile.width,tile.height);
+    const blade=newCanvas(198,60);
+    blade.getContext('2d').drawImage(tile,13,210,390,98,0,0,198,60);
+    const far=newCanvas(198,60),shade=far.getContext('2d');
     shade.drawImage(blade,0,0);shade.globalCompositeOperation='source-atop';
-    shade.fillStyle='#06596799';shade.fillRect(0,0,198,86);
+    shade.fillStyle='#06596799';shade.fillRect(0,0,198,60);
+    const hind=newCanvas(106,44),dark=hind.getContext('2d');
+    dark.drawImage(tile,414,210,210,100,0,0,106,44);
+    dark.globalCompositeOperation='source-atop';
+    dark.fillStyle='#06596777';dark.fillRect(0,0,106,44);
     return Array.from({length:144},(_,i)=>{
       const frame=newCanvas(190,150),p=frame.getContext('2d'),u=i/144;
       p.translate(95,75);p.scale(.317,.317);p.translate(-254,-137);
@@ -143,23 +140,25 @@ window.AQSprites = (() => {
         const length=Math.max(1,Math.hypot(tipX,tipY));
         const bend=clamp((tipX*elbowY-tipY*elbowX)/(length*length),-.29,.29);
         const cx=.46*tipX-bend*tipY,cy=.46*tipY+bend*tipX;
-        p.save();p.translate(back?370:343,back?111:126);p.scale(scale,scale);
-        for(let j=-23;j<175;j+=1){
+        p.save();p.translate(back?365:319,back?111:114);p.scale(scale,scale);
+        for(let j=-23;j<175;j++){
           const s=j/169, k=2*s*(1-s);
           const dx=2*((1-2*s)*cx+s*tipX),dy=2*((1-2*s)*cy+s*tipY);
           const len=Math.hypot(dx,dy)||1;
           const width=roll+(1-roll)*clamp(1-s*2,0,1);
           p.save();
           p.transform(dx/169,dy/169,-dy/len*width,dx/len*width,k*cx+s*s*tipX,k*cy+s*s*tipY);
-          p.drawImage(back?far:blade,23+j,0,1,86,-1.4,-43,4,86);
+          p.drawImage(back?far:blade,23+j,0,1,60,-1.4,-24,4,60);
           p.restore();
         }
         p.restore();
       }
       arm(true);
-      p.save();p.translate(128,130);p.rotate(.12*sin(u*2*PI-.8));
-      p.drawImage(foot,-128,-130);p.restore();
-      p.drawImage(body,0,0);
+      p.save();p.translate(155,120);p.rotate(-.40+.08*sin(u*2*PI));
+      p.drawImage(hind,-83,-16);p.restore();
+      p.save();p.translate(117,121);p.rotate(.01+.12*sin(u*2*PI-.8));
+      p.drawImage(tile,414,210,210,100,-110,-21,138,53);p.restore();
+      p.drawImage(tile,20,5,600,192,63,14,430,139);
       arm(false);
       return frame;
     });
@@ -172,7 +171,8 @@ window.AQSprites = (() => {
     const w=lw*res,h=lh*res,sw=right-x,sh=bottom-y;
     const base=newCanvas(w,h),p=base.getContext('2d');
     const scale=Math.min((w-5)/sw,(h-6)/sh);
-    const pad=['sunfish','jelly','mermaid','seahorse'].includes(id) ? .87 : .96;
+    // 狮子鱼的背棘和胸鳍向两侧伸展，给鳍尖留出摆幅。
+    const pad=['sunfish','jelly','mermaid','seahorse'].includes(id) ? .87 : id==='lionfish' ? .92 : .96;
     const dw=sw*scale*pad,dh=sh*scale*pad;
     p.imageSmoothingQuality='high';
     p.drawImage(atlas,x,y,sw,sh,(w-dw)/2,(h-dh)/2,dw,dh);
@@ -185,9 +185,9 @@ window.AQSprites = (() => {
     });
   }
 
-  const shrimp=newCanvas(250,88);
+  const shrimp=newCanvas(340,150);
   const atlas=new Image();
-  atlas.src='shoal.webp';
+  atlas.src='shoal.webp'+new URL(document.currentScript.src).search;
   const visitors=new Image(),guests={};
   function crop(name,x,y,w,h,...cuts){
     const c=guests[name]=newCanvas(w,h),p=c.getContext('2d');
@@ -206,7 +206,7 @@ window.AQSprites = (() => {
 
   // 首屏只等鱼群图集和开局三种小鱼；访客和其余姿态随后补齐。
   const playReady=atlas.decode().then(()=>{
-    shrimp.getContext('2d').drawImage(atlas,1113,804,250,88,0,0,250,88);
+    shrimp.getContext('2d').drawImage(atlas,1044,772,340,150,0,0,340,150);
     for(const id of ['clown','blue','yellow']) buildSpecies(id);
   });
   const shoalReady=playReady.then(async()=>{
