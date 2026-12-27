@@ -410,20 +410,22 @@
       const offset=(x+i*step-sun)/spread;
       light[i]=59/(1+offset*offset);
     }
+    // 拉开波峰间距，空间坐标与时间位移同比缩放，保持水面的漂移速度。
+    const density=.42, drift=t*density;
     // 从水下仰视，画面顶端最近。越接近远端，同样的像素跨度覆盖越大一片水面。
     for(let j=0;j<rows;j++){
-      const d=j/rows, scale=1/(1-.84*d);
+      const d=j/rows, scale=density/(1-.84*d);
       const v=d*height*3.65*scale;
       const fade=clamp((1-d)*1.65,0,1);
       const alpha=255*fade*fade*(3-2*fade);
       // 越远的细波越容易挤在同一像素内，先淡去短波，再让长波融入水色。
-      const detail=37*(1-d*d);
+      const detail=24*(1-d*d);
       const base=brightness-34*d;
       for(let i=0;i<cols;i++){
         const u=(i-cols*.5)*step*scale;
         // 斜向交错的两股波随游戏时间漂移，长波带动细波一起起伏。
-        const crest=waveAt(waves,waveSize,u*.86-t*10,v*.82+t*12+.36*u);
-        const cross=waveAt(waves,waveSize,1.24*u+t*8+103,v*1.67-t*7-.96*u+crest*12);
+        const crest=waveAt(waves,waveSize,u*.86-drift*10,v*.82+drift*12+.36*u+waveSize*.25);
+        const cross=waveAt(waves,waveSize,1.24*u+drift*8+103,v*1.67-drift*7-.96*u+crest*12);
         const value=base+light[i]+crest*41+cross*detail;
         const k=3*clamp(value|0,0,255),p=(j*cols+i)*4;
         pixels[p]=colors[k];pixels[p+1]=colors[k+1];pixels[p+2]=colors[k+2];pixels[p+3]=alpha;
