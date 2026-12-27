@@ -143,8 +143,12 @@ function poseSlice(f, along) {
   return { u, theta, cos, scale: from * cos };
 }
 
+function hasSwimMesh(f) {
+  return f.species==='betta' || f.species==='koi';
+}
+
 function bodyScaleX(f) {
-  // 斗鱼的脊柱已随转弯旋转，整段按起始方向镜像。
+  // 两种立体鱼的脊柱已随转弯旋转，整段按起始方向镜像。
   if (f && !f.dead && f.bettaTurn) return f.bettaTurn.from < 0 ? -1 : 1;
   if (!(f.turn > 0 && f.turn < 1)) return f.facing < 0 ? -1 : 1;
   return poseSlice(f, fishUpright(f.species) ? .5 : .42).scale;
@@ -217,11 +221,13 @@ function bettaVelocity(f,dt) {
   return previous+(target-previous)*(1-Math.exp(-dt*8));
 }
 
-function updateBettaPose(f,dt,effort,vertical) {
+// 沿用斗鱼的临时运动字段，两种鱼各自持有转弯进度与余摆，不写入存档。
+function updateMeshPose(f,dt,effort,vertical) {
+  const koi=f.species==='koi';
   // 清除通用 2D 折线转身显示字段，避免叠加 5 段切片与 2D 明暗。
   f.turn = 0; f.bulk = 1; f.shade = 0; f.arcY = 0;
-  // 八秒一圈的近远弧线与摆尾分开计时。沿用各鱼的随机初相，前后景与侧游方向同步。
-  f.bettaCycle=((f.bettaCycle ?? f.phase ?? 0)+dt*Math.PI/4)%(2*Math.PI);
+  // 远近弧线与摆尾分开计时，斗鱼八秒一圈，锦鲤十秒一圈。沿用各鱼的随机初相。
+  f.bettaCycle=((f.bettaCycle ?? f.phase ?? 0)+dt*Math.PI/(koi?5:4))%(2*Math.PI);
   f.arcDepth=.32*Math.sin(f.bettaCycle)*(1-Math.abs(f.depth||0));
   // 先等反向速度稳定，再做完整的转弯。转弯进度只用于显示，不写进存档。
   const reversing=f.vx*f.facing < -2.8;
@@ -250,7 +256,9 @@ function updateBettaPose(f,dt,effort,vertical) {
   // 滑行需要有余波，速度变化先作用到鳍根，避免突然停摆。
   f.bettaDrive ??= effort;
   f.bettaDrive+=(effort-f.bettaDrive)*(1-Math.exp(-dt*5));
-  const rate=.34*(1-.28*f.belly)+.46*f.bettaDrive+.16*(turn ? smoothStep(0,.4,turn.progress) : f.bettaWake);
+  const surge=turn ? smoothStep(0,.4,turn.progress) : f.bettaWake;
+  const rate=koi ? .29*(1-.25*f.belly)+.36*f.bettaDrive+.19*surge
+    : .34*(1-.28*f.belly)+.46*f.bettaDrive+.16*surge;
   f.stroke=((f.stroke??0)+dt*rate)%1;
   const tilt=vertical*.27*f.facing+.026*Math.sin(2*Math.PI*f.stroke+.5);
   f.pitch=(f.pitch||0)+(tilt-(f.pitch||0))*(1-Math.exp(-dt*6));
@@ -262,9 +270,9 @@ function updatePose(f,dt) {
     return;
   }
   const def=SPECIES[f.species];
-  if (f.species === 'betta') {
+  if (hasSwimMesh(f)) {
     const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
-    return updateBettaPose(f,dt,effort,clamp(f.vy/def.speed,-1,1));
+    return updateMeshPose(f,dt,effort,clamp(f.vy/def.speed,-1,1));
   }
   const upright=fishUpright(f.species);
   const face=f.facing < 0 ? -1 : 1;
@@ -284,7 +292,7 @@ function updatePose(f,dt) {
   if(started || (f.turn>0 && f.turn<1)){
     const from=f.turnFrom<0 ? -1 : 1;
     const crossed=!started && poseSlice(f,.42).cos<0;
-    const dur=f.species==='koi' ? .68 : upright ? .5 : .42;
+    const dur=upright ? .5 : .42;
     if(!started && !reversing && !crossed) f.turn=Math.max(0,f.turn-dt/.26);
     else f.turn=Math.min(1,(f.turn||0)+dt/dur);
     if(f.turn>=1) settlePose(f,-from);
@@ -296,9 +304,8 @@ function updatePose(f,dt) {
   const effort=clamp(Math.hypot(f.vx,f.vy)/def.speed,0,2);
   const turnBend=f.turn>0 && f.turn<1 ? Math.sin(Math.PI*f.turn) : 0;
   const targetRate=def.rate*(.075*(1-.4*f.belly)+.16*effort)*(1+.65*turnBend);
-  const koi=f.species==='koi';
-  f.beatRate=(f.beatRate??targetRate)+(targetRate-(f.beatRate??targetRate))*(1-Math.exp(-dt*(koi?3.2:6)));
-  const glide=1+(koi?.21:.1)*Math.sin((f.stroke||0)*Math.PI*2+.7);
+  f.beatRate=(f.beatRate??targetRate)+(targetRate-(f.beatRate??targetRate))*(1-Math.exp(-dt*6));
+  const glide=1+.1*Math.sin((f.stroke||0)*Math.PI*2+.7);
   f.stroke=((f.stroke??0)+dt*f.beatRate*glide)%1;
   const vertical=clamp(f.vy/def.speed,-1,1);
   let tilt=vertical*(upright ? .08 : .29)*(f.facing||1);
@@ -656,12 +663,12 @@ function updateFish(f, dt) {
     dvy *= 1-.65*flow;
   }
   // 反向目标先收速，再进入转身。特殊表演保持原定轨迹。
-  const glide=f.species==='betta' && !dancing;
+  const glide=hasSwimMesh(f) && !dancing;
   const braking=glide && !f.bettaTurn && dvx*f.facing<0 && f.vx*f.facing>0;
   const response=braking ? Math.max(k,1-Math.exp(-dt*4)) : k;
   f.vx += (dvx * mobility - f.vx) * response;
   f.vy += (dvy * mobility - f.vy) * k;
-  if (f.species==='betta') f.bettaVx=glide ? bettaVelocity(f,dt) : f.vx;
+  if (hasSwimMesh(f)) f.bettaVx=glide ? bettaVelocity(f,dt) : f.vx;
   f.x += (glide ? f.bettaVx : f.vx) * dt;
   f.y += f.vy * dt;
 

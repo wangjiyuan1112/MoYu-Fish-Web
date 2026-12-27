@@ -1500,6 +1500,45 @@ function drawFeeder() {
   ctx.drawImage(FEEDER_SPR, x, y, FEEDER_DRAW_W, FEEDER_DRAW_H);
 }
 
+// 同一股气流中，细泡跟水走得更远，大泡较早浮起。固定各泡的差异，避免逐帧随机闪动。
+const airJet = Array.from({length:48}, (_,i) => {
+  const start = (i + .33*Math.sin(i*7.1)) / 48;
+  const size = (i%5===0 ? 3.9 : 1.95) + .7*Math.sin(i*3.7);
+  return {
+    delay:start*1.15, size,
+    life:2.72 - .2*size + .18*Math.cos(i*2.1),
+    depth:(35 + 22*Math.sin(Math.PI*start) + 6*Math.cos(i*4.3)) * (1.1 - .08*size),
+    spread:Math.sin(i*2.4), phase:i*1.7
+  };
+});
+
+function drawAerator(pen, time, styleId, eco) {
+  const {x,y} = aeratorPos(styleId);
+  const cycle = time % 5.6;
+  const pulse = Math.sin(Math.PI*Math.min(cycle/1.15,1));
+  pen.save();
+  if (cycle < 4) {
+    for (let i=0; i<airJet.length; i+=eco ? 2 : 1) {
+      const b = airJet[i], age = cycle - b.delay;
+      if (age<=0 || age>=b.life) continue;
+      const u = age/b.life;
+      // 喷口射流的速度迅速衰减，浮力带着微泡从两侧回升。
+      const travel = b.depth * (1 - Math.exp(-age/.24));
+      const drift = 1.8*Math.sin(b.phase + age*6) + 2.5*Math.sin(time*2.1);
+      const px = x + 10.5 + travel*(.21 + b.spread*(.12 + .32*u)) + drift*Math.min(1,age*3);
+      const py = y + 14 + travel - (b.depth + 13)*u;
+      const size = b.size*(.72 + .38*Math.min(1,age*3));
+      pen.globalAlpha = .92*Math.min(1,age*16,(1-u)*4);
+      pen.drawImage(ICONS.air,px-size/2,py-size/2,size,size);
+    }
+  }
+  pen.globalAlpha = 1;
+  pen.drawImage(SP.EXTRA.aerator,x,y,21,14);
+  pen.globalAlpha = .55 + .12*Math.sin(time*2) + .33*pulse;
+  craft.box(pen,x+15,y+3,2.7,2.7,1.3,'#8dffcd');
+  pen.restore();
+}
+
 function spawnChest(x, y, dir) {
   chest.active = true;
   chest.dir = dir || (Math.random() < 0.5 ? 1 : -1);
@@ -2356,7 +2395,8 @@ function drawFishAll() {
     const frame = !f.dead && f.species==='betta'
       ? habitat.markings(sp.turnFrame(f.stroke,f.bettaTurn?.progress??0,f.genes.strain,f.bettaCycle??f.phase,f.bettaWake),
           f.genes,f.genes.strain!=='绯红')
-      : f.species==='koi' ? sp.variant(f.genes.koi)[idx]
+      : f.species==='koi' ? (f.dead ? sp.variant(f.genes.koi)[0] :
+          sp.turnFrame(f.stroke,f.bettaTurn?.progress??0,f.genes.koi,f.bettaCycle??f.phase,f.bettaWake,f.bettaDrive,f.belly))
       : habitat.paint(puffed ? sp.puff[idx] : sp.frames[idx], f.genes);
 
     if (f.dead) {
@@ -2395,7 +2435,7 @@ function drawFishAll() {
       }
       ctx.scale(g, g);
       const baseDw = sw * 2, baseDh = sh * 2;
-      if (f.belly > 0) drawFedFish(ctx, image, f, baseDw, baseDh, puffed);
+      if (f.belly > 0 && f.species!=='koi') drawFedFish(ctx, image, f, baseDw, baseDh, puffed);
       else presentFish(ctx, image, 0, 0, image.width, image.height, baseDw, baseDh, f);
       ctx.restore();
       drawFriend(ctx,f,cxp,cyp,dw,dh);
@@ -2620,19 +2660,7 @@ function drawScene() {
   flushStatuses();
   shrimp.draw(ctx, WORLD.shrimpFloor, t, WORLD.drawShrimp, CREATURE_SCALE);
   drawFeeder();
-  if (state.aerator) {
-    const {x:pumpX,y:pumpY}=aeratorPos();
-    ctx.drawImage(SP.EXTRA.aerator,pumpX,pumpY,21,14);
-    ctx.save();ctx.globalAlpha=.77+.22*Math.sin(t*2);
-    craft.box(ctx,pumpX+15,pumpY+3,2.7,2.7,1.3,'#8dffcd');ctx.restore();
-    ctx.save();
-    for (let i=0;i<3;i++) {
-      const phase=(t*.55+i/3)%1;
-      ctx.globalAlpha=.8*Math.sin(phase*Math.PI);
-      ctx.drawImage(ICONS.bubble,pumpX+8+1.6*Math.sin(phase*6+i),pumpY+33-21*phase,5,5);
-    }
-    ctx.restore();
-  }
+  if (state.aerator) drawAerator(ctx,t,state.tank,lowPower || idleEffects);
   WORLD.drawLighting(ctx, light, t);
   drawNightGlow(decorLight.night);
   drawOcean(true);
@@ -4123,6 +4151,7 @@ function visibilityChanged() {
   const visible = !desktopHidden && !document.hidden;
   if (!visible) {
     SP.FISH.betta.release();
+    SP.FISH.koi.release();
     habitat.clearPaint();
     if (!editing) saveNow();
     window.AQTabs?.release();
@@ -4139,7 +4168,7 @@ function frame(now) {
   const idle = now - lastInput;
   idleEffects = idle > 45000 && state.fish.length >= 12 && !ui.modal && !editing;
   const smooth = idle < 30000 || (ui.modal === 'shop' && ui.shopTab === 'fish') ||
-    state.fish.some(f => f.species === 'betta' && !f.dead);
+    state.fish.some(f => hasSwimMesh(f) && !f.dead);
   const fps = lowPower ? 15 : idle < 3000 ? 60 : smooth ? 30 : 20;
   if (lastTs && now - lastTs < 1000/fps - 1) return;
   // 用小步长补足渲染间隔。系统休眠期间不推进游戏。
@@ -4153,6 +4182,7 @@ function frame(now) {
   if (now-lastTrim>10000) {
     lastTrim=now;
     if (SP.FISH.betta.trim(now)) habitat.clearPaint();
+    SP.FISH.koi.trim(now);
   }
   drawScene();
   drawUI();

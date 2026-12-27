@@ -105,48 +105,11 @@
     return center;
   }
 
-  // 共享二倍采样缓冲和深度缓冲，只在生成新帧时光栅化。转向时近侧鳃盖遮住远侧和尾巴。
-  const w=width*2,h=height*2;
-  const surface=newCanvas(w,h),pen=surface.getContext('2d');
-  const buffer=pen.createImageData(w,h),pixels=new Uint32Array(buffer.data.buffer);
-  const depth=new Float32Array(w*h);
+  const raster=window.AQSprites.meshBuffer(width,height,580);
+  const {w,h,strip}=raster;
   function vertex(x,y,z,u,v,light){
     const focus=1/(1-z/940);
     return {x:w*.5+x*focus*w/650,y:h*.5+(y-181)*focus*h/406,z,u,v,light};
-  }
-  function triangle(a,b,c,source){
-    const x1=b.x-a.x,x2=c.x-a.x,y1=b.y-a.y,y2=c.y-a.y;
-    const det=x1*y2-x2*y1;
-    if(Math.abs(det)<.001)return;
-    const left=Math.max(0,Math.ceil(Math.min(a.x,b.x,c.x)-.5));
-    const right=Math.min(w-1,Math.floor(Math.max(a.x,b.x,c.x)-.5));
-    const top=Math.max(0,Math.ceil(Math.min(a.y,b.y,c.y)-.5));
-    const bottom=Math.min(h-1,Math.floor(Math.max(a.y,b.y,c.y)-.5));
-    const ds=y2/det,dt=-y1/det;
-    for(let y=top;y<=bottom;y++){
-      let s=(left+.5-a.x)*ds-(y+.5-a.y)*x2/det;
-      let t=(left+.5-a.x)*dt+(y+.5-a.y)*x1/det;
-      let i=y*w+left;
-      for(let x=left;x<=right;x++,s+=ds,t+=dt,i++){
-        if(s<-.00001 || t<-.00001 || s+t>1.00001)continue;
-        const r=1-s-t,z=r*a.z+s*b.z+t*c.z;
-        if(z<=depth[i])continue;
-        const u=(r*a.u+s*b.u+t*c.u)|0,v=(r*a.v+s*b.v+t*c.v)|0;
-        const color=source[v*580+u],alpha=color>>>24;
-        if(alpha<8)continue;
-        depth[i]=z;
-        const light=r*a.light+s*b.light+t*c.light;
-        pixels[i]=(alpha<<24) | (Math.min(255,light*((color>>16)&255))<<16) |
-          (Math.min(255,light*((color>>8)&255))<<8) | Math.min(255,light*(color&255));
-      }
-    }
-  }
-  function strip(a,b,source){
-    if(!a)return;
-    for(let j=1;j<a.length;j++){
-      triangle(a[j-1],b[j-1],b[j],source);
-      triangle(a[j-1],b[j],a[j],source);
-    }
   }
   function mesh(source,phase,turn,galaxy,cycle,wake){
     const spine=backbone(phase,turn,cycle,wake);
@@ -222,12 +185,9 @@
       if(fish.strainReady(strain)) ctx.drawImage(images[strain],0,0,width,height);
       return;
     }
-    pixels.fill(0);
-    depth.fill(-Infinity);
+    raster.clear();
     mesh(source,phase,turn,strain==='星河',cycle,wake);
-    pen.putImageData(buffer,0,0);
-    ctx.imageSmoothingQuality='high';
-    ctx.drawImage(surface,0,0,width,height);
+    raster.draw(ctx);
   }
   // 斜游和转身共用实时姿态，变异体色只写到输出，不污染原图。
   const live=newCanvas(width,height);

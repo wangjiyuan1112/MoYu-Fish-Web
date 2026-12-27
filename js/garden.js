@@ -114,5 +114,13 @@
     oval(6,6,5,5,'#a4f4ff44');stroke('#d9fdffbb',.75,'M1 6a5 5 0 1 0 10 0a5 5 0 1 0 -10 0');
     oval(4,3,1.4,.9,'#fff');
   },2);
+  // 打氧机的微泡需要在亮水面上也能看清。留出透水的中心，只画明暗两段弧光。
+  ICONS.air=make(12,12,({oval,stroke})=>{
+    oval(6,6,5,5,'#96efff40');
+    stroke('#116d8cad',1.1,'M10 3A5 5 0 0 1 2 9');
+    stroke('#d9ffffed',1.2,'M1.5 8A5 5 0 0 1 9 2');
+    stroke('#9ffbff',1,'M6 9.5Q8.6 9.5 9.5 7');
+    oval(4,3.4,1.55,1.15,'#ffffef');
+  },2);
   Object.assign(window.AQSprites,{DECOR,ICONS,EXTRA,decorReady});
 })();
