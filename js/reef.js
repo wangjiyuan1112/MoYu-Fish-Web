@@ -327,7 +327,8 @@
   const waveSize=512;
   function waveMap(){
     const field=new Float32Array(waveSize*waveSize);
-    for(let n=8;n<=256;n*=2){
+    // 细纹只保留到四个纹素一格，避免最细的噪声在波峰上跳动。
+    for(let n=8;n<=waveSize/4;n*=2){
       const grid=Float32Array.from({length:n*n},(_,i)=>rand(i+n*79)*2-1);
       const step=n/waveSize, strength=8/n;
       for(let row=0;row<waveSize;row++){
@@ -342,18 +343,21 @@
     }
     return field;
   }
-  // 近处用整片蓝绿反光，亮面收成窄而不规则的金白色折线。
+  // 每级亮度细分四档，反光移动时在青绿、浅金和暖白之间平滑过渡。
+  const shadeSteps=4;
   function reflectionPalette() {
     const stops=[
-      [0,7,88,119],[69,10,122,145],[84,18,137,151],[115,22,145,157],
-      [117,50,168,166],[143,64,173,172],[146,122,198,187],
-      [164,164,211,184],[165,255,226,155],[171,255,239,187],[173,255,254,236],[255,255,255,249]
+      [0,7,88,119],[70,10,122,145],[90,18,137,151],[113,23,146,157],
+      [119,48,167,166],[141,64,175,173],[147,121,201,187],[162,163,215,188],
+      [167,252,226,161],[172,255,243,196],[178,255,254,241],[186,255,254,236],
+      [202,255,243,210],[235,255,254,246],[255,255,255,249]
     ];
-    const table=new Uint8ClampedArray(256*3);
+    const table=new Uint8ClampedArray((255*shadeSteps+1)*3);
     for(let i=1;i<stops.length;i++){
       const a=stops[i-1],b=stops[i];
-      for(let j=a[0];j<=b[0];j++){
-        const f=(j-a[0])/(b[0]-a[0]);
+      const start=a[0]*shadeSteps, end=b[0]*shadeSteps;
+      for(let j=start;j<=end;j++){
+        const f=(j-start)/(end-start);
         for(let k=0;k<3;k++)table[3*j+k]=a[k+1]+(b[k+1]-a[k+1])*f;
       }
     }
@@ -374,7 +378,7 @@
     // 半径按水面实际尺寸换算，普通和省电模式下保持相同的虚实过渡。
     for(const dir of [1,-1]){
       for(let j=dir>0?start:rows-1;j>=start && j<rows;j+=dir){
-        const radius=2.8*((j-start)/(rows-start))**2.5;
+        const radius=3.6*((j-start)/(rows-start))**2.5;
         const kx=radius/(radius+w/width), ky=radius/(radius+height/rows);
         const left=j*stride, right=left+stride;
         if(dir>0){
@@ -427,7 +431,7 @@
         const crest=waveAt(waves,waveSize,u*.86-drift*10,v*.82+drift*12+.36*u+waveSize*.25);
         const cross=waveAt(waves,waveSize,1.24*u+drift*8+103,v*1.67-drift*7-.96*u+crest*12);
         const value=base+light[i]+crest*41+cross*detail;
-        const k=3*clamp(value|0,0,255),p=(j*cols+i)*4;
+        const k=3*clamp((value*shadeSteps+.5)|0,0,255*shadeSteps),p=(j*cols+i)*4;
         pixels[p]=colors[k];pixels[p+1]=colors[k+1];pixels[p+2]=colors[k+2];pixels[p+3]=alpha;
       }
     }
